@@ -33,7 +33,14 @@
 	SiTelegram,
 	SiGithub,
 	SiGmail,
-	SiMaildotru
+	SiMaildotru,
+	SiAlpinedotjs,
+	SiCesium,
+	SiDrizzle,
+	SiLivewire,
+	SiShadcnui,
+	SiThreedotjs,
+	SiVuedotjs
 } from 'svelte-icons-pack/si';
 import { FiHash, FiGithub, FiExternalLink, FiGlobe } from 'svelte-icons-pack/fi';
 import {
@@ -65,6 +72,21 @@ import {
 import { IoLogoIonic, IoLogoJavascript, IoLogoPython, IoLogoGithub } from 'svelte-icons-pack/io';
 import { AiFillHome, AiFillSetting, AiFillMessage } from 'svelte-icons-pack/ai';
 import type { IconType } from 'svelte-icons-pack';
+
+/**
+ * Neutral glyphs for tech tags that have no Simple Icons entry, so their tags
+ * don't fall back to the crossed-box placeholder.
+ */
+// Turf.js: a polygon with its vertices — spatial analysis.
+const SiTurf: IconType = {
+	a: { role: 'img', viewBox: '0 0 24 24' },
+	c: '<title>Turf.js</title><path fill-rule="evenodd" d="M12 2.5 20.5 7 18.6 17.6 10 21.5 3.5 15.4 5 6.2Zm-.2 2.3L6.8 7.4 5.7 14.6 10.4 19l6.5-3 1.4-7.9Z"/><circle cx="12" cy="2.9" r="2.1"/><circle cx="20.1" cy="7.2" r="2.1"/><circle cx="18.3" cy="17.4" r="2.1"/><circle cx="10.1" cy="21" r="2.1"/><circle cx="3.9" cy="15.2" r="2.1"/><circle cx="5.3" cy="6.4" r="2.1"/>'
+};
+// Filament: stacked admin panels.
+const SiFilament: IconType = {
+	a: { role: 'img', viewBox: '0 0 24 24' },
+	c: '<title>Filament</title><path d="M3 3.5A1.5 1.5 0 0 1 4.5 2h15A1.5 1.5 0 0 1 21 3.5v3A1.5 1.5 0 0 1 19.5 8h-15A1.5 1.5 0 0 1 3 6.5Zm0 7A1.5 1.5 0 0 1 4.5 9h9a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 13.5Zm0 7A1.5 1.5 0 0 1 4.5 16h5a1.5 1.5 0 0 1 1.5 1.5v3A1.5 1.5 0 0 1 9.5 22h-5A1.5 1.5 0 0 1 3 20.5Z"/>'
+};
 
 export const iconRegistry: Record<string, IconType> = {
 	// Simple Icons (si)
@@ -100,6 +122,15 @@ export const iconRegistry: Record<string, IconType> = {
 	SiMaildotru,
 	SiLinkedin,
 	SiInstagram,
+	SiAlpinedotjs,
+	SiCesium,
+	SiDrizzle,
+	SiFilament,
+	SiLivewire,
+	SiShadcnui,
+	SiThreedotjs,
+	SiTurf,
+	SiVuedotjs,
 
 	// Common Names / Aliases
 	Instagram: SiInstagram,
