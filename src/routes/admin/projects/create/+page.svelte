@@ -211,7 +211,7 @@
 						? 'border-b-2 border-blue-600 text-blue-600'
 						: 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'}"
 				>
-					ðŸ‡®ðŸ‡© Indonesia
+					🇮🇩 Indonesia
 				</button>
 				<button
 					type="button"
@@ -220,7 +220,7 @@
 						? 'border-b-2 border-blue-600 text-blue-600'
 						: 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'}"
 				>
-					ðŸ‡¬ðŸ‡§ English
+					🇬🇧 English
 				</button>
 			</div>
 		</div>

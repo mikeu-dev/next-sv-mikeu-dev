@@ -152,7 +152,7 @@
 											</p>
 											<div class="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
 												<span>{msg.email}</span>
-												<span>â€¢</span>
+												<span>•</span>
 												<span>
 													{msg.createdAt ? new Date(msg.createdAt).toLocaleDateString() : 'N/A'}
 												</span>
@@ -219,7 +219,7 @@
 															>{visitor.ip || 'Unknown'}</span
 														>
 														<span class="text-xs text-muted-foreground"
-															>{visitor.browser} â€¢ {visitor.os}</span
+															>{visitor.browser} • {visitor.os}</span
 														>
 													</div>
 												</div>

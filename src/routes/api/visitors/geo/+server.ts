@@ -3,7 +3,7 @@ import type { GeoVisitorResponse } from '#lib/types.js';
 
 /**
  * GET /api/visitors/geo
- * Public endpoint â€” returns aggregated geo data for Folded World visualization.
+ * Public endpoint — returns aggregated geo data for Folded World visualization.
  * Does NOT expose IP addresses or sensitive data.
  */
 export async function GET() {
