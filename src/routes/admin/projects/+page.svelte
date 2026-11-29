@@ -155,7 +155,7 @@
 						? 'bg-blue-600 text-white'
 						: 'border border-gray-300 dark:border-gray-700'}"
 				>
-					ðŸ‡¬ðŸ‡§ EN
+					🇬🇧 EN
 				</button>
 				<button
 					onclick={() => switchLang('id')}
@@ -163,7 +163,7 @@
 						? 'bg-blue-600 text-white'
 						: 'border border-gray-300 dark:border-gray-700'}"
 				>
-					ðŸ‡®ðŸ‡© ID
+					🇮🇩 ID
 				</button>
 			</div>
 		</div>
@@ -217,7 +217,7 @@
 						? 'bg-yellow-600 text-white'
 						: 'border border-gray-300 dark:border-gray-700'}"
 				>
-					â­ Pinned
+					⭐ Pinned
 				</button>
 				<button
 					onclick={() => (filterPinned = 'unpinned')}
@@ -290,7 +290,7 @@
 						<div class="mb-2 flex items-start justify-between gap-2">
 							<h3 class="flex-1 text-lg font-semibold">
 								{#if project.pinned}
-									<span class="mr-1 text-yellow-500">â­</span>
+									<span class="mr-1 text-yellow-500">⭐</span>
 								{/if}
 								{getTitle(project, displayLang)}
 							</h3>

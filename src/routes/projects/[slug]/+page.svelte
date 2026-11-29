@@ -23,13 +23,10 @@
 	let project = $derived(getLocalizedProject(data.project, locale));
 	let geo = $derived(toMapProjects([data.project], locale, localizeHref)[0]);
 	let related = $derived(toMapProjects(data.relatedProjects || [], locale, localizeHref));
-	let gallery = $derived(
-		project.imagesUrl?.length
-			? project.imagesUrl
-			: project.thumbnailUrl
-				? [project.thumbnailUrl]
-				: []
-	);
+	// The thumbnail leads the gallery, followed by the additional screenshots.
+	let gallery = $derived([
+		...new Set([project.thumbnailUrl, ...(project.imagesUrl ?? [])].filter((u): u is string => !!u))
+	]);
 
 	const dateFmt = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'id-ID', {
 		month: 'long',

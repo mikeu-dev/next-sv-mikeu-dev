@@ -161,7 +161,7 @@
 			class="rounded px-2 py-1 text-sm hover:bg-gray-200 dark:hover:bg-gray-700"
 			title="Bullet List"
 		>
-			â€¢ List
+			• List
 		</button>
 		<button
 			type="button"
@@ -181,7 +181,7 @@
 			class="rounded px-2 py-1 text-sm hover:bg-gray-200 dark:hover:bg-gray-700"
 			title="Link"
 		>
-			ðŸ”— Link
+			🔗 Link
 		</button>
 		<button
 			type="button"
@@ -200,7 +200,7 @@
 					? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200'
 					: 'hover:bg-gray-200 dark:hover:bg-gray-700'}"
 			>
-				{showPreview ? 'ðŸ“ Edit' : 'ðŸ‘ï¸ Preview'}
+				{showPreview ? '📝 Edit' : '👁️ Preview'}
 			</button>
 		</div>
 	</div>
@@ -229,6 +229,6 @@
 	<div
 		class="border-t border-gray-300 bg-gray-50 px-4 py-2 text-xs text-muted-foreground dark:border-gray-700 dark:bg-gray-800"
 	>
-		ðŸ’¡ Tip: Use the toolbar buttons for quick formatting or write markdown directly
+		💡 Tip: Use the toolbar buttons for quick formatting or write markdown directly
 	</div>
 </div>

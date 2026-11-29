@@ -117,7 +117,7 @@
 					? 'border-b-2 border-primary text-primary'
 					: 'text-gray-200 hover:text-white dark:text-gray-400 dark:hover:text-gray-200'}"
 			>
-				ðŸ‡¬ðŸ‡§ English
+				🇬🇧 English
 			</button>
 			<button
 				onclick={() => (activeTab = 'id')}
@@ -125,7 +125,7 @@
 					? 'border-b-2 border-primary text-primary'
 					: 'text-gray-200 hover:text-white dark:text-gray-400 dark:hover:text-gray-200'}"
 			>
-				ðŸ‡®ðŸ‡© Indonesia
+				🇮🇩 Indonesia
 			</button>
 		</div>
 	</div>

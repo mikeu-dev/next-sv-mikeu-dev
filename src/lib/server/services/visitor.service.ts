@@ -34,7 +34,7 @@ export interface VisitorLogData {
 	language: string | null;
 	path: string;
 	timestamp?: Date | null;
-	// Geo fields â€” populated via GeoIP service
+	// Geo fields — populated via GeoIP service
 	country?: string | null;
 	city?: string | null;
 	region?: string | null;
