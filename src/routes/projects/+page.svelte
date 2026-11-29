@@ -11,7 +11,6 @@
 
 	let { data }: { data: PageData } = $props();
 	const locale = getLocale();
-	const pageSize = 6;
 
 	let initial = $derived(
 		((data.projects as Record<string, Project[]>)[locale] ||
@@ -19,35 +18,8 @@
 			[]) as Project[]
 	);
 
-	// "Load more" appends to the server's first page.
-	let extra = $state<Project[]>([]);
-	// Writable derived: resets from the server page, then flips off once exhausted.
-	let hasMore = $derived(initial.length >= pageSize);
-	let loadingMore = $state(false);
-	let all = $derived(
-		toMapProjects(
-			[...initial, ...extra.filter((p) => !initial.some((i) => i.id === p.id))],
-			locale,
-			localizeHref
-		)
-	);
-	async function loadMore() {
-		if (loadingMore || !hasMore) return;
-		loadingMore = true;
-		try {
-			const res = await fetch(`/api/projects?limit=${pageSize}&offset=${all.length}`);
-			const next = res.ok ? await res.json() : [];
-			if (!Array.isArray(next) || next.length === 0) hasMore = false;
-			else {
-				extra = [...extra, ...next];
-				if (next.length < pageSize) hasMore = false;
-			}
-		} catch (e) {
-			console.error('Failed to load more projects:', e);
-		} finally {
-			loadingMore = false;
-		}
-	}
+	// All projects are loaded up front so search, tag filters and the map cover the whole catalog.
+	let all = $derived(toMapProjects(initial, locale, localizeHref));
 
 	// Filters
 	const ALL = '__all__';
@@ -330,19 +302,6 @@
 					<span class="font-extrabold text-primary">{m.gis_work_detail()} →</span>
 				</a>
 			{/if}
-		</div>
-	{/if}
-
-	{#if hasMore}
-		<div class="flex justify-center">
-			<button
-				type="button"
-				onclick={loadMore}
-				disabled={loadingMore}
-				class="shard btn-pill-line bg-card text-base disabled:opacity-60"
-			>
-				{loadingMore ? '…' : m.gis_load_more()}
-			</button>
 		</div>
 	{/if}
 </div>
