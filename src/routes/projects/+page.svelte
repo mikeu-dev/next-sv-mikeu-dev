@@ -6,6 +6,7 @@
 	import SEO from '#lib/components/seo/seo.svelte';
 	import PageHeader from '#lib/components/guest/map/page-header.svelte';
 	import MapThumb from '#lib/components/guest/map/map-thumb.svelte';
+	import { optimizeImage } from '#lib/utils/image.util.js';
 	import { toMapProjects } from '#lib/components/guest/map/project-geo.js';
 	import plotsScene from '#lib/assets/scenes/projects-plots.svg?raw';
 
@@ -217,11 +218,23 @@
 							: 'rounded-[0_30px_30px_30px]'}"
 					>
 						<span
-							class="relative block aspect-[16/10] overflow-hidden {right
+							class="relative block aspect-video overflow-hidden bg-secondary {right
 								? 'rounded-[12px_22px_12px_22px]'
 								: 'rounded-[22px_12px_22px_12px]'}"
 						>
-							<MapThumb x={p.x} y={p.y} />
+							{#if p.project.thumbnailUrl}
+								<img
+									src={optimizeImage(p.project.thumbnailUrl, { width: 800 })}
+									alt={p.title}
+									width="1600"
+									height="900"
+									loading="lazy"
+									decoding="async"
+									class="absolute inset-0 size-full object-cover object-top-left"
+								/>
+							{:else}
+								<MapThumb x={p.x} y={p.y} />
+							{/if}
 						</span>
 						<span class="flex flex-col gap-2 px-2">
 							<span class="text-[22px] font-black tracking-[-0.01em]">{p.title}</span>
