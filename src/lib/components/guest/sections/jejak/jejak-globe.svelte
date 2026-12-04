@@ -638,6 +638,26 @@
 		outline: 2px solid var(--primary);
 		outline-offset: 2px;
 	}
+	/* Phones: names only, so nearby places don't pile up */
+	@media (max-width: 639px) {
+		.lm-body {
+			display: none;
+		}
+		.lm-tab {
+			border-radius: 14px;
+			height: 30px;
+			padding: 0 11px;
+		}
+		.lm-tab::after {
+			display: none;
+		}
+		.lm-name {
+			font-size: 12.5px;
+		}
+		.lm-btn {
+			left: -18px;
+		}
+	}
 	@keyframes lm-grow {
 		from {
 			transform: scaleY(0);

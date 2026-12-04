@@ -6,7 +6,7 @@ const text = (max: number) =>
 		.string()
 		.transform((s) =>
 			s
-				.replace(/[\u0000-\u001f\u007f]/g, ' ')
+				.replace(/\p{Cc}/gu, ' ')
 				.replace(/\s+/g, ' ')
 				.trim()
 		)

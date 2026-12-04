@@ -37,7 +37,12 @@
 
 	const mapUsable = $derived(status === 'ready' || status === 'basic');
 
+	let mapEl: HTMLDivElement;
+
 	function startPlacing() {
+		// On phones the map sits above the panel: bring it into view to pick a point.
+		if (window.matchMedia('(max-width: 1023px)').matches)
+			mapEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 		placing = true;
 		draft = null;
 		selectedId = null;
@@ -116,7 +121,8 @@
 <section aria-labelledby="jejak-h" class="relative pt-[88px] lg:pt-0">
 	<!-- Map -->
 	<div
-		class="relative h-[62svh] min-h-[420px] overflow-hidden bg-background lg:h-svh lg:min-h-[680px]"
+		bind:this={mapEl}
+		class="relative h-[62svh] min-h-[420px] scroll-mt-[88px] overflow-hidden bg-background lg:h-svh lg:min-h-[680px] lg:scroll-mt-0"
 	>
 		{#if status !== 'error'}
 			<JejakGlobe
@@ -150,7 +156,7 @@
 		{#if placing}
 			<p
 				role="status"
-				class="absolute top-[96px] left-1/2 z-10 m-0 -translate-x-1/2 rounded-leaf bg-primary px-5 py-2.5 text-sm font-extrabold whitespace-nowrap text-primary-foreground shadow-lg lg:top-6"
+				class="absolute top-14 left-1/2 z-10 m-0 -translate-x-1/2 rounded-leaf bg-primary px-5 py-2.5 text-sm font-extrabold whitespace-nowrap text-primary-foreground shadow-lg lg:top-6"
 			>
 				{m.jejak_pick_hint()}
 			</p>
@@ -158,7 +164,7 @@
 
 		{#if status === 'basic'}
 			<p
-				class="glass absolute right-3 bottom-3 z-10 m-0 rounded-leaf-sm px-3 py-1.5 font-mono text-[11px] text-muted-foreground"
+				class="glass absolute top-3 right-3 z-10 m-0 rounded-leaf-sm px-3 py-1.5 font-mono text-[11px] text-muted-foreground lg:top-auto lg:bottom-3"
 			>
 				{m.jejak_map_basic()}
 			</p>

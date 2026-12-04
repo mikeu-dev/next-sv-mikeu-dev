@@ -28,8 +28,8 @@ const handleSecurityHeaders: Handle = async ({ event, resolve }) => {
 			"img-src 'self' data: https: blob:",
 			"font-src 'self' https://fonts.gstatic.com",
 			"connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.google-analytics.com https://va.vercel-scripts.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google https://cdn.jsdelivr.net https://unpkg.com https://lottie.host https://api.cesium.com https://assets.ion.cesium.com https://server.arcgisonline.com",
-			// Cesium spawns its web workers from blob: URLs
-			"worker-src 'self' blob:",
+			// Cesium spawns its web workers from blob: URLs that load scripts from jsDelivr
+			"worker-src 'self' blob: https://cdn.jsdelivr.net",
 			"frame-src 'self' https://*.doubleclick.net https://*.googlesyndication.com https://*.adtrafficquality.google https://www.google.com https://www.youtube.com",
 			"frame-ancestors 'none'",
 			"base-uri 'self'",
