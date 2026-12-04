@@ -14,7 +14,8 @@
 		X,
 		Settings,
 		Activity,
-		BarChart3
+		BarChart3,
+		Footprints
 	} from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { cn } from '#lib/utils.js';
@@ -31,6 +32,7 @@
 		{ href: '/admin/techstack', label: 'Tech Stack', icon: Cpu },
 		{ href: '/admin/socials', label: 'Socials', icon: Share2 },
 		{ href: '/admin/contacts', label: 'Contacts', icon: Users },
+		{ href: '/admin/footprints', label: 'Jejak', icon: Footprints },
 		{ href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
 		{ href: '/admin/monitoring', label: 'Monitoring', icon: Activity },
 		{ href: '/admin/settings', label: 'Settings', icon: Settings }

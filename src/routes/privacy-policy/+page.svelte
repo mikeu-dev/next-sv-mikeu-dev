@@ -56,8 +56,15 @@
 				<strong>Contact Data</strong> includes email address (e.g., when you use our contact form).
 			</li>
 			<li>
-				<strong>Technical Data</strong> includes internet protocol (IP) address, browser type and version,
-				time zone setting and location, browser plug-in types and versions, operating system and platform.
+				<strong>Technical Data</strong> includes browser type and version, operating system, device type,
+				language preference and the page you visited. We do not store your IP address or your location.
+				Third-party services we use, such as Google AdSense, may process your IP address under their
+				own privacy policies.
+			</li>
+			<li>
+				<strong>Jejak notes</strong>: if you leave a note on the Jejak map, we store the message,
+				the optional name you enter and the point you choose on the map — not your own location.
+				Sensitive words are masked automatically, and notes are public.
 			</li>
 			<li><strong>Usage Data</strong> includes information about how you use our website.</li>
 		</ul>

@@ -1,0 +1,658 @@
+<script module lang="ts">
+	export type GlobeStatus = 'loading' | 'ready' | 'basic' | 'error';
+</script>
+
+<script lang="ts">
+	/**
+	 * Cesium 3D map of Purwakarta for the Jejak guestbook: highlighted places
+	 * (introduction to the town), visitor notes as clustered pins, and picking a
+	 * point for a new note. Nothing here reads the visitor's location.
+	 *
+	 * With a Cesium ion token: world terrain + OSM 3D buildings. Without one (or
+	 * if ion fails): the same map on a flat globe without buildings.
+	 */
+	import { onMount } from 'svelte';
+	import type { Footprint } from '#lib/types.js';
+	import { loadCesium, type CesiumNS } from './cesium-loader.js';
+	import { LANDMARKS, LANDMARK_ICONS, JEJAK_CENTER, formatCoords } from './landmarks.js';
+
+	let {
+		footprints,
+		token,
+		locale,
+		label,
+		placing = false,
+		draft = null,
+		selectedId = null,
+		onPick,
+		onSelect,
+		onStatus
+	}: {
+		footprints: Footprint[];
+		token: string;
+		locale: 'id' | 'en';
+		label: string;
+		placing?: boolean;
+		draft?: { lon: number; lat: number } | null;
+		selectedId?: string | null;
+		onPick: (lon: number, lat: number) => void;
+		onSelect: (id: string | null) => void;
+		onStatus: (status: GlobeStatus) => void;
+	} = $props();
+
+	const RANGE = 1300;
+	const PITCH_DEG = -40;
+	const ORBIT_DEG_PER_SEC = 1.5;
+	const RESUME_AFTER_MS = 6000;
+	const LABEL_FADE = [2600, 4200] as const;
+
+	let container: HTMLDivElement;
+	let labelEls: HTMLDivElement[] = $state([]);
+	let ready = $state(false);
+	let activeLandmark = $state<string | null>(null);
+	/** [lon, lat] of each highlighted place, for its label */
+	let landmarkCentres = $state<[number, number][]>([]);
+
+	let C: CesiumNS;
+	let viewer: CesiumNS;
+	let notes: CesiumNS;
+	let draftEntity: CesiumNS = null;
+	let anchors: CesiumNS[] = [];
+	let groundOffset = 0;
+	let hasTerrain = false;
+	let orbiting = false;
+	let heading = 0;
+	let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+	let target: CesiumNS;
+
+	const css = (name: string, fallback: string) =>
+		getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+
+	const svgUri = (svg: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+	const pinImage = (fill: string) =>
+		svgUri(
+			`<svg xmlns="http://www.w3.org/2000/svg" width="30" height="40" viewBox="0 0 30 40"><path d="M15 1C7.3 1 1 7.1 1 14.7 1 25 15 39 15 39s14-14 14-24.3C29 7.1 22.7 1 15 1z" fill="${fill}" stroke="#fff" stroke-width="2.5"/><circle cx="15" cy="15" r="5" fill="#fff"/></svg>`
+		);
+	const clusterImage = (count: number, fill: string) =>
+		svgUri(
+			`<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" fill="${fill}" stroke="#fff" stroke-width="3"/><text x="22" y="27" text-anchor="middle" font-family="Nunito, sans-serif" font-weight="900" font-size="14" fill="#fff">${count > 99 ? '99+' : count}</text></svg>`
+		);
+
+	function pauseOrbit() {
+		if (!viewer) return;
+		orbiting = false;
+		clearTimeout(resumeTimer);
+		viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);
+	}
+
+	function scheduleResume() {
+		clearTimeout(resumeTimer);
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		resumeTimer = setTimeout(() => {
+			if (placing || selectedId || activeLandmark) return;
+			heading = viewer.camera.heading;
+			orbiting = true;
+		}, RESUME_AFTER_MS);
+	}
+
+	/** Fly to a point (a note or a place) and stop the orbit. */
+	export function flyTo(lon: number, lat: number, range = 520) {
+		if (!viewer) return;
+		pauseOrbit();
+		const centre = C.Cartesian3.fromDegrees(lon, lat, groundOffset);
+		viewer.camera.flyToBoundingSphere(new C.BoundingSphere(centre, 60), {
+			offset: new C.HeadingPitchRange(viewer.camera.heading, C.Math.toRadians(-35), range),
+			duration: 1.4
+		});
+	}
+
+	function pickLonLat(position: CesiumNS): [number, number] | null {
+		const scene = viewer.scene;
+		let cartesian = scene.pickPositionSupported ? scene.pickPosition(position) : undefined;
+		if (!cartesian) {
+			const ray = viewer.camera.getPickRay(position);
+			cartesian = ray && scene.globe.pick(ray, scene);
+		}
+		if (!cartesian) cartesian = viewer.camera.pickEllipsoid(position, scene.globe.ellipsoid);
+		if (!cartesian) return null;
+		const c = C.Cartographic.fromCartesian(cartesian);
+		return [C.Math.toDegrees(c.longitude), C.Math.toDegrees(c.latitude)];
+	}
+
+	function syncNotes() {
+		if (!ready) return;
+		const primary = css('--primary', '#3e5c8a');
+		const route = css('--route', '#d9733a');
+		notes.entities.suspendEvents();
+		notes.entities.removeAll();
+		for (const f of footprints) {
+			notes.entities.add({
+				id: `fp:${f.id}`,
+				position: C.Cartesian3.fromDegrees(f.lon, f.lat, hasTerrain ? 0 : 1),
+				billboard: {
+					image: pinImage(f.id === selectedId ? route : primary),
+					verticalOrigin: C.VerticalOrigin.BOTTOM,
+					heightReference: hasTerrain ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE,
+					disableDepthTestDistance: Number.POSITIVE_INFINITY,
+					scale: f.id === selectedId ? 1.15 : 0.9
+				}
+			});
+		}
+		notes.entities.resumeEvents();
+		viewer.scene.requestRender();
+	}
+
+	function syncDraft() {
+		if (!ready) return;
+		if (draftEntity) {
+			viewer.entities.remove(draftEntity);
+			draftEntity = null;
+		}
+		if (draft) {
+			draftEntity = viewer.entities.add({
+				position: C.Cartesian3.fromDegrees(draft.lon, draft.lat, hasTerrain ? 0 : 1),
+				billboard: {
+					image: pinImage(css('--route', '#d9733a')),
+					verticalOrigin: C.VerticalOrigin.BOTTOM,
+					heightReference: hasTerrain ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE,
+					disableDepthTestDistance: Number.POSITIVE_INFINITY,
+					scale: 1.2
+				}
+			});
+		}
+		viewer.scene.requestRender();
+	}
+
+	$effect(() => {
+		void footprints;
+		void selectedId;
+		syncNotes();
+	});
+	$effect(() => {
+		void draft;
+		syncDraft();
+	});
+	$effect(() => {
+		if (!ready) return;
+		const f = selectedId ? footprints.find((x) => x.id === selectedId) : null;
+		if (f) flyTo(f.lon, f.lat);
+	});
+	$effect(() => {
+		if (placing && ready) pauseOrbit();
+	});
+
+	function selectLandmark(i: number) {
+		const lm = LANDMARKS[i];
+		activeLandmark = lm.id;
+		const c = C.Cartographic.fromCartesian(anchors[i]);
+		flyTo(C.Math.toDegrees(c.longitude), C.Math.toDegrees(c.latitude));
+	}
+
+	onMount(() => {
+		let destroyed = false;
+		let handler: CesiumNS;
+		(async () => {
+			try {
+				C = await loadCesium();
+			} catch {
+				onStatus('error');
+				return;
+			}
+			if (destroyed) return;
+
+			const hasIon = !!token;
+			if (hasIon) C.Ion.defaultAccessToken = token;
+			hasTerrain = hasIon;
+			try {
+				viewer = new C.Viewer(container, {
+					baseLayer: new C.ImageryLayer(
+						new C.UrlTemplateImageryProvider({
+							url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+							maximumLevel: 16,
+							credit: 'Esri, HERE, Garmin, © OpenStreetMap contributors'
+						}),
+						{ alpha: 0.62 }
+					),
+					terrain: hasIon ? C.Terrain.fromWorldTerrain() : undefined,
+					animation: false,
+					timeline: false,
+					baseLayerPicker: false,
+					geocoder: false,
+					homeButton: false,
+					sceneModePicker: false,
+					navigationHelpButton: false,
+					fullscreenButton: false,
+					infoBox: false,
+					selectionIndicator: false
+				});
+			} catch {
+				onStatus('error');
+				return;
+			}
+
+			viewer.clock.currentTime = C.JulianDate.fromIso8601('2026-09-01T03:30:00Z'); // midday WIB
+			viewer.clock.shouldAnimate = false;
+			const scene = viewer.scene;
+			const bg = C.Color.fromCssColorString(css('--background', '#d9d7d2'));
+			scene.backgroundColor = bg;
+			scene.skyBox.show = false;
+			scene.sun.show = false;
+			scene.moon.show = false;
+			scene.skyAtmosphere.show = false;
+			scene.globe.showGroundAtmosphere = false;
+			scene.globe.baseColor = bg;
+			scene.globe.depthTestAgainstTerrain = hasIon;
+			scene.fog.density = 0.0005;
+			scene.highDynamicRange = false;
+			scene.postProcessStages.fxaa.enabled = true;
+
+			const primary = C.Color.fromCssColorString(css('--primary', '#3e5c8a'));
+			const route = C.Color.fromCssColorString(css('--route', '#d9733a'));
+			let buildings = false;
+			if (hasIon) {
+				try {
+					const name = "${feature['name']}";
+					scene.primitives.add(
+						await C.createOsmBuildingsAsync({
+							style: new C.Cesium3DTileStyle({
+								color: {
+									conditions: [
+										[
+											`${name} !== undefined && regExp('Masjid Agung|Stasiun', 'i').test(${name})`,
+											`color('${css('--route', '#d9733a')}')`
+										],
+										['true', "color('#e6dccd')"]
+									]
+								}
+							})
+						})
+					);
+					buildings = true;
+				} catch (error) {
+					console.error('Jejak: OSM buildings unavailable', error);
+				}
+			}
+			if (destroyed) return;
+
+			// Highlighted places: drawn on the ground in the site's editing style
+			const TERRAIN = C.ClassificationType.TERRAIN;
+			const water = C.Color.fromCssColorString('#b7d0dc');
+			const centres: [number, number][] = LANDMARKS.map((lm) => {
+				if (lm.kind === 'point' && lm.point && lm.radius) {
+					const [lon, lat] = lm.point;
+					const dLat = lm.radius / 111320;
+					const dLon = lm.radius / (111320 * Math.cos(C.Math.toRadians(lat)));
+					const circle: number[] = [];
+					for (let k = 0; k <= 72; k++) {
+						const a = (k / 72) * Math.PI * 2;
+						circle.push(lon + Math.cos(a) * dLon, lat + Math.sin(a) * dLat);
+					}
+					viewer.entities.add({
+						position: C.Cartesian3.fromDegrees(lon, lat),
+						ellipse: {
+							semiMajorAxis: lm.radius,
+							semiMinorAxis: lm.radius,
+							material: primary.withAlpha(0.1),
+							classificationType: TERRAIN
+						}
+					});
+					viewer.entities.add({
+						polyline: {
+							positions: C.Cartesian3.fromDegreesArray(circle),
+							width: 2.5,
+							clampToGround: true,
+							material: new C.PolylineDashMaterialProperty({ color: primary, dashLength: 14 })
+						}
+					});
+					return [lon, lat];
+				}
+				const degs = (lm.ring ?? '').trim().split(/\s+/).map(Number);
+				const positions = C.Cartesian3.fromDegreesArray(degs);
+				const c = C.Cartographic.fromCartesian(C.BoundingSphere.fromPoints(positions).center);
+				if (lm.kind === 'water') {
+					viewer.entities.add({
+						polygon: { hierarchy: positions, material: water, classificationType: TERRAIN }
+					});
+				} else {
+					viewer.entities.add({
+						polygon: {
+							hierarchy: positions,
+							material: route.withAlpha(0.25),
+							classificationType: TERRAIN
+						}
+					});
+					viewer.entities.add({
+						polyline: { positions, width: 3, clampToGround: true, material: primary }
+					});
+				}
+				return [C.Math.toDegrees(c.longitude), C.Math.toDegrees(c.latitude)];
+			});
+
+			landmarkCentres = centres;
+			let heights: number[] = centres.map(() => 0);
+			if (hasIon) {
+				const sampled = await C.sampleTerrainMostDetailed(
+					scene.terrainProvider,
+					[...centres, [JEJAK_CENTER.lon, JEJAK_CENTER.lat]].map(([lon, lat]) =>
+						C.Cartographic.fromDegrees(lon, lat)
+					)
+				).catch(() => null);
+				if (sampled) {
+					heights = sampled.map((s: CesiumNS) => s.height ?? 0);
+					groundOffset = heights[heights.length - 1] ?? 0;
+				}
+			}
+			anchors = centres.map(([lon, lat], i) =>
+				C.Cartesian3.fromDegrees(lon, lat, (heights[i] ?? 0) + 2)
+			);
+
+			// Visitor notes, clustered when they crowd together
+			notes = new C.CustomDataSource('jejak');
+			notes.clustering.enabled = true;
+			notes.clustering.pixelRange = 36;
+			notes.clustering.minimumClusterSize = 3;
+			notes.clustering.clusterEvent.addEventListener((entities: CesiumNS[], cluster: CesiumNS) => {
+				cluster.label.show = false;
+				cluster.billboard.show = true;
+				cluster.billboard.image = clusterImage(entities.length, css('--primary', '#3e5c8a'));
+				cluster.billboard.verticalOrigin = C.VerticalOrigin.CENTER;
+				cluster.billboard.disableDepthTestDistance = Number.POSITIVE_INFINITY;
+			});
+			await viewer.dataSources.add(notes);
+
+			// Labels for the highlighted places follow the camera
+			const toWindow =
+				C.SceneTransforms.worldToWindowCoordinates || C.SceneTransforms.wgs84ToWindowCoordinates;
+			const scratch = new C.Cartesian2();
+			scene.postRender.addEventListener(() => {
+				const camPos = viewer.camera.positionWC;
+				anchors.forEach((anchor, i) => {
+					const el = labelEls[i];
+					if (!el) return;
+					const p = toWindow(scene, anchor, scratch);
+					const d = C.Cartesian3.distance(camPos, anchor);
+					if (!p || d > LABEL_FADE[1]) {
+						el.style.visibility = 'hidden';
+						return;
+					}
+					const fade = Math.min(
+						1,
+						Math.max(0, (LABEL_FADE[1] - d) / (LABEL_FADE[1] - LABEL_FADE[0]))
+					);
+					el.style.visibility = 'visible';
+					el.style.opacity = String(fade);
+					el.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
+					el.style.zIndex = String(Math.round(10000 - d / 10));
+				});
+			});
+
+			// Slow orbit around the town centre until the visitor takes over
+			target = C.Cartesian3.fromDegrees(JEJAK_CENTER.lon, JEJAK_CENTER.lat, groundOffset);
+			const pitch = C.Math.toRadians(PITCH_DEG);
+			heading = C.Math.toRadians(20);
+			const lock = () =>
+				viewer.camera.lookAt(target, new C.HeadingPitchRange(heading, pitch, RANGE));
+			lock();
+			orbiting = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+			let last = performance.now();
+			scene.preUpdate.addEventListener(() => {
+				const t = performance.now();
+				const dt = Math.min((t - last) / 1000, 0.1);
+				last = t;
+				if (!orbiting || document.hidden) return;
+				heading += C.Math.toRadians(ORBIT_DEG_PER_SEC) * dt;
+				lock();
+			});
+
+			const ctrl = scene.screenSpaceCameraController;
+			ctrl.minimumZoomDistance = 150;
+			ctrl.maximumZoomDistance = 12000;
+			const userTookOver = () => {
+				pauseOrbit();
+				scheduleResume();
+			};
+			for (const ev of ['pointerdown', 'wheel', 'touchstart'])
+				viewer.canvas.addEventListener(ev, userTookOver, { passive: true });
+
+			handler = new C.ScreenSpaceEventHandler(viewer.canvas);
+			handler.setInputAction((click: CesiumNS) => {
+				const picked = scene.pick(click.position);
+				const ids = Array.isArray(picked?.id) ? picked.id : null;
+				if (ids?.length) {
+					// a cluster: zoom in on its notes
+					const sphere = C.BoundingSphere.fromPoints(
+						ids.map((e: CesiumNS) => e.position.getValue(viewer.clock.currentTime))
+					);
+					pauseOrbit();
+					viewer.camera.flyToBoundingSphere(sphere, {
+						offset: new C.HeadingPitchRange(
+							viewer.camera.heading,
+							C.Math.toRadians(-40),
+							Math.max(400, sphere.radius * 4)
+						),
+						duration: 1.2
+					});
+					return;
+				}
+				const entityId: unknown = picked?.id?.id;
+				if (typeof entityId === 'string' && entityId.startsWith('fp:')) {
+					onSelect(entityId.slice(3));
+					return;
+				}
+				if (placing) {
+					const at = pickLonLat(click.position);
+					if (at) onPick(at[0], at[1]);
+					return;
+				}
+				if (selectedId) onSelect(null);
+				activeLandmark = null;
+			}, C.ScreenSpaceEventType.LEFT_CLICK);
+
+			ready = true;
+			onStatus(buildings ? 'ready' : 'basic');
+		})();
+
+		return () => {
+			destroyed = true;
+			clearTimeout(resumeTimer);
+			handler?.destroy();
+			if (viewer && !viewer.isDestroyed()) viewer.destroy();
+		};
+	});
+</script>
+
+<div
+	bind:this={container}
+	role="application"
+	aria-label={label}
+	class="jejak-globe absolute inset-0 {placing ? 'cursor-crosshair' : ''}"
+>
+	<div class="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
+		{#each LANDMARKS as lm, i (lm.id)}
+			{@const centre = landmarkCentres[i]}
+			<div
+				bind:this={labelEls[i]}
+				class="lm absolute top-0 left-0"
+				class:active={activeLandmark === lm.id}
+				style="visibility: hidden"
+			>
+				<span class="lm-dot"></span>
+				<span class="lm-stem" style="animation-delay: {0.3 + i * 0.15}s"></span>
+				<button type="button" class="lm-btn" aria-label={lm.name} onclick={() => selectLandmark(i)}>
+					<span class="lm-shard" style="animation-delay: {0.3 + i * 0.15}s">
+						<span class="lm-tab">
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<!-- eslint-disable-next-line svelte/no-at-html-tags -- static icon markup -->
+								{@html LANDMARK_ICONS[lm.icon]}
+							</svg>
+							<span class="lm-name">{lm.name}</span>
+						</span>
+						<span class="lm-body">
+							<span class="lm-sub">{lm.sub[locale]}</span>
+							{#if centre}
+								<span class="lm-coord">{formatCoords(centre[1], centre[0])}</span>
+							{/if}
+						</span>
+					</span>
+				</button>
+			</div>
+		{/each}
+	</div>
+</div>
+
+<style>
+	.jejak-globe :global(.cesium-viewer-bottom) {
+		opacity: 0.55;
+		transform: scale(0.85);
+		transform-origin: left bottom;
+	}
+	.jejak-globe :global(.cesium-widget canvas) {
+		outline: none;
+	}
+	.cursor-crosshair :global(canvas) {
+		cursor: crosshair;
+	}
+	/* Place labels: a small .shard (tab + body) on a stem, like the sample */
+	.lm {
+		will-change: transform, opacity;
+	}
+	.lm-dot {
+		position: absolute;
+		left: -6.5px;
+		top: -6.5px;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: #fff;
+		border: 2.5px solid var(--primary);
+	}
+	.lm.active .lm-dot {
+		border-color: var(--route);
+	}
+	.lm-stem {
+		position: absolute;
+		left: -1px;
+		bottom: 5px;
+		width: 2px;
+		height: 26px;
+		background: var(--primary);
+		transform-origin: bottom;
+		animation: lm-grow 0.35s ease-out backwards;
+	}
+	.lm-btn {
+		all: unset;
+		position: absolute;
+		left: -26px;
+		bottom: 30px;
+		display: block;
+		cursor: pointer;
+		pointer-events: auto;
+	}
+	.lm-shard {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		filter: drop-shadow(rgba(30, 32, 38, 0.12) 0 8px 18px)
+			drop-shadow(rgba(30, 32, 38, 0.1) 0 1px 2px);
+		animation: lm-in 0.45s cubic-bezier(0.3, 1.3, 0.5, 1) backwards;
+	}
+	.lm-tab {
+		--pcol: var(--card);
+		position: relative;
+		z-index: 1;
+		margin-bottom: -1px;
+		height: 33px;
+		padding: 0 13px;
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		white-space: nowrap;
+		background: var(--pcol);
+		border-radius: 16px 16px 0 0;
+		transition: background 0.2s;
+	}
+	.lm-tab::after {
+		content: '';
+		position: absolute;
+		bottom: 0;
+		left: 100%;
+		width: 16px;
+		height: 16px;
+		background: radial-gradient(circle at 100% 0, transparent 15.5px, var(--pcol) 16px);
+	}
+	.lm-tab svg {
+		flex: none;
+		width: 15px;
+		height: 15px;
+		fill: none;
+		stroke: var(--primary);
+		stroke-width: 2.3;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.lm-name {
+		font-size: 14px;
+		font-weight: 900;
+		letter-spacing: -0.01em;
+		color: var(--foreground);
+	}
+	.lm-body {
+		display: flex;
+		flex-direction: column;
+		min-width: calc(100% + 32px);
+		box-sizing: border-box;
+		background: var(--card);
+		border-radius: 0 16px 16px 16px;
+		padding: 8px 13px 12px;
+		white-space: nowrap;
+	}
+	.lm-sub {
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--muted-foreground);
+		line-height: 1.3;
+	}
+	.lm-coord {
+		margin-top: 2px;
+		font:
+			500 10.5px var(--font-mono, ui-monospace),
+			monospace;
+		color: var(--primary);
+	}
+	.lm-btn:hover .lm-tab,
+	.lm-btn:focus-visible .lm-tab,
+	.lm.active .lm-tab {
+		--pcol: var(--primary);
+	}
+	.lm-btn:hover .lm-tab svg,
+	.lm-btn:focus-visible .lm-tab svg,
+	.lm.active .lm-tab svg {
+		stroke: #fff;
+	}
+	.lm-btn:hover .lm-name,
+	.lm-btn:focus-visible .lm-name,
+	.lm.active .lm-name {
+		color: #fff;
+	}
+	.lm-btn:focus-visible .lm-body {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+	@keyframes lm-grow {
+		from {
+			transform: scaleY(0);
+		}
+	}
+	@keyframes lm-in {
+		from {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.lm * {
+			animation: none !important;
+			transition: none !important;
+		}
+	}
+</style>

@@ -112,22 +112,18 @@ export interface DynamicIcon {
 	viewBox?: string; // Default "0 0 24 24"
 }
 
-/** One aggregated visitor location (see VisitorService.getGeoAggregation). */
-export interface GeoNode {
-	readonly id: string;
-	readonly country: string;
-	readonly city: string | null;
-	readonly latitude: number;
-	readonly longitude: number;
-	readonly count: number;
-	readonly lastVisit: string; // ISO timestamp
-	readonly browsers: string[];
-	readonly devices: string[];
-}
-
-/** Response of /api/visitors/geo */
-export interface GeoVisitorResponse {
-	readonly nodes: GeoNode[];
-	readonly totalVisitors: number;
-	readonly lastUpdated: string;
+/**
+ * A note a visitor left on the Jejak map. `lon`/`lat` is the point the visitor
+ * chose by clicking the map — never their own location, which is not recorded.
+ */
+export interface Footprint {
+	id: string;
+	/** display name, optional ("" = anonymous); already censored */
+	name: string;
+	/** the note itself, already censored */
+	message: string;
+	lon: number;
+	lat: number;
+	/** ISO timestamp */
+	createdAt: string;
 }

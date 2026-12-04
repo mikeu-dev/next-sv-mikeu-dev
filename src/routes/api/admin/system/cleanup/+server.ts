@@ -22,6 +22,8 @@ export const GET: RequestHandler = async ({ url, request }) => {
 		const visitorDays = Number(url.searchParams.get('visitor_days')) || 30;
 		const errorDays = Number(url.searchParams.get('error_days')) || 7;
 
+		// Delete any visitor location data still left from before it stopped being recorded.
+		const locationPurge = await visitorService.purgeLocationData();
 		const visitorCleared = await visitorService.clearOldLogs(visitorDays);
 		const errorCleared = await monitoringService.clearOldLogs(errorDays);
 
@@ -29,6 +31,7 @@ export const GET: RequestHandler = async ({ url, request }) => {
 			success: true,
 			timestamp: new Date().toISOString(),
 			summary: {
+				location_purge: locationPurge,
 				visitor_logs: {
 					cleared: visitorCleared,
 					kept_days: visitorDays
