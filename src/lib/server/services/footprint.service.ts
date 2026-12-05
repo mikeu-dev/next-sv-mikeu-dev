@@ -13,7 +13,6 @@ export type CreateResult =
 
 const toPublic = (f: FootprintDoc): Footprint => ({
 	id: f.id,
-	name: f.name,
 	message: f.message,
 	lon: f.lon,
 	lat: f.lat,
@@ -24,7 +23,8 @@ const toPublic = (f: FootprintDoc): Footprint => ({
  * Visitor notes on the Jejak map. Notes are censored before they are stored
  * (nothing uncensored is kept) and appear right away; the owner can hide or
  * delete them from the admin panel. No visitor location, IP or identifier is
- * stored — only the point the visitor chose on the map.
+ * stored — only the message and the point the visitor chose on the map;
+ * notes are anonymous (no name is asked for).
  */
 export class FootprintService {
 	private repository = new FootprintRepository();
@@ -50,21 +50,18 @@ export class FootprintService {
 	}
 
 	async create(input: FootprintInput): Promise<CreateResult> {
-		if (containsLink(input.message) || containsLink(input.name))
-			return { ok: false, reason: 'link' };
+		if (containsLink(input.message)) return { ok: false, reason: 'link' };
 		const message = censor(input.message);
-		const name = censor(input.name);
 		const doc = await this.repository.create({
-			name: name.text,
 			message: message.text,
 			lon: Math.round(input.lon * 1e6) / 1e6,
 			lat: Math.round(input.lat * 1e6) / 1e6,
 			createdAt: new Date(),
 			hidden: false,
-			censored: message.count + name.count
+			censored: message.count
 		});
 		persistentCache.clear(CACHE_KEY);
-		return { ok: true, footprint: toPublic(doc), censored: message.count + name.count };
+		return { ok: true, footprint: toPublic(doc), censored: message.count };
 	}
 
 	async setHidden(id: string, hidden: boolean): Promise<void> {

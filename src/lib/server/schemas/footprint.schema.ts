@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { JEJAK_BOUNDS, JEJAK_MESSAGE_MAX, JEJAK_NAME_MAX } from '#lib/config/jejak.js';
+import { JEJAK_BOUNDS, JEJAK_MESSAGE_MAX } from '#lib/config/jejak.js';
 
 const text = (max: number) =>
 	z
@@ -13,7 +13,6 @@ const text = (max: number) =>
 		.pipe(z.string().max(max));
 
 export const footprintInputSchema = z.object({
-	name: text(JEJAK_NAME_MAX).optional().default(''),
 	message: text(JEJAK_MESSAGE_MAX).pipe(z.string().min(2)),
 	lon: z.number().finite().min(JEJAK_BOUNDS.west).max(JEJAK_BOUNDS.east),
 	lat: z.number().finite().min(JEJAK_BOUNDS.south).max(JEJAK_BOUNDS.north),

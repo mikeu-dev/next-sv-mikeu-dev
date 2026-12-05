@@ -4,7 +4,6 @@ import type { QueryDocumentSnapshot } from 'firebase-admin/firestore';
 /** Stored shape of a Jejak note (`footprints` collection). */
 export interface FootprintDoc {
 	id: string;
-	name: string;
 	message: string;
 	lon: number;
 	lat: number;

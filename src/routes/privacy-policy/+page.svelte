@@ -62,9 +62,9 @@
 				own privacy policies.
 			</li>
 			<li>
-				<strong>Jejak notes</strong>: if you leave a note on the Jejak map, we store the message,
-				the optional name you enter and the point you choose on the map — not your own location.
-				Sensitive words are masked automatically, and notes are public.
+				<strong>Jejak notes</strong>: if you leave a note on the Jejak map, we store only the
+				message and the point you choose on the map — no name and not your own location. Sensitive
+				words are masked automatically, and notes are public and anonymous.
 			</li>
 			<li><strong>Usage Data</strong> includes information about how you use our website.</li>
 		</ul>

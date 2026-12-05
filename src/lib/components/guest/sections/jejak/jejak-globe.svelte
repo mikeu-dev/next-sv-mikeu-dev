@@ -21,7 +21,7 @@
 		token,
 		locale,
 		label,
-		anonymous,
+		dateFmt,
 		cover = () => [],
 		placing = false,
 		draft = null,
@@ -34,8 +34,8 @@
 		token: string;
 		locale: 'id' | 'en';
 		label: string;
-		/** display name for notes left without one */
-		anonymous: string;
+		/** formats a note's date (notes are anonymous: no names are shown) */
+		dateFmt: Intl.DateTimeFormat;
 		/** screen boxes [x, y, w, h] (map pixels) covered by page UI, e.g. the side panel */
 		cover?: () => [number, number, number, number][];
 		placing?: boolean;
@@ -615,10 +615,10 @@
 				<button
 					type="button"
 					class="nt-btn"
-					aria-label={`${f.name || anonymous}: ${f.message}`}
+					aria-label={f.message}
 					onclick={() => onSelect(f.id === selectedId ? null : f.id)}
 				>
-					<span class="nt-name">{f.name || anonymous}</span>
+					<span class="nt-date">{dateFmt.format(new Date(f.createdAt))}</span>
 					<span class="nt-msg">{f.message}</span>
 				</button>
 			</div>
@@ -805,13 +805,12 @@
 		outline: 2px solid var(--primary);
 		outline-offset: 2px;
 	}
-	.nt-name {
-		font-size: 11.5px;
-		font-weight: 900;
+	.nt-date {
+		font:
+			600 10.5px var(--font-mono, ui-monospace),
+			monospace;
 		color: var(--route);
 		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	.nt-msg {
 		font-size: 13px;
@@ -834,7 +833,7 @@
 		max-width: 280px;
 		background: var(--primary);
 	}
-	.nt.selected .nt-name {
+	.nt.selected .nt-date {
 		color: #fff;
 		opacity: 0.8;
 	}

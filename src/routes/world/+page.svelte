@@ -10,7 +10,7 @@
 		type GlobeStatus
 	} from '#lib/components/guest/sections/jejak/jejak-globe.svelte';
 	import { formatCoords } from '#lib/components/guest/sections/jejak/landmarks.js';
-	import { JEJAK_MESSAGE_MAX, JEJAK_NAME_MAX, inJejakBounds } from '#lib/config/jejak.js';
+	import { JEJAK_MESSAGE_MAX, inJejakBounds } from '#lib/config/jejak.js';
 
 	let { data }: { data: PageData } = $props();
 
@@ -29,7 +29,6 @@
 	let selectedId = $state<string | null>(null);
 	let selected = $derived(footprints.find((f) => f.id === selectedId) ?? null);
 
-	let name = $state('');
 	let message = $state('');
 	let website = $state(''); // honeypot
 	let sending = $state(false);
@@ -102,7 +101,7 @@
 			const res = await fetch('/api/footprints', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ name, message, lon: draft.lon, lat: draft.lat, website })
+				body: JSON.stringify({ message, lon: draft.lon, lat: draft.lat, website })
 			});
 			if (res.status === 201) {
 				const body = (await res.json()) as { footprint: Footprint; censored: number };
@@ -156,7 +155,7 @@
 				{locale}
 				token={PUBLIC_CESIUM_ION_TOKEN}
 				label={m.jejak_map_label()}
-				anonymous={m.jejak_anonymous()}
+				{dateFmt}
 				{cover}
 				{placing}
 				{draft}
@@ -233,16 +232,6 @@
 							>
 						</div>
 						<label class="flex flex-col gap-1.5 text-sm font-extrabold">
-							{m.jejak_name_label()}
-							<input
-								bind:value={name}
-								maxlength={JEJAK_NAME_MAX}
-								autocomplete="nickname"
-								placeholder={m.jejak_name_placeholder()}
-								class="{field} min-h-11"
-							/>
-						</label>
-						<label class="flex flex-col gap-1.5 text-sm font-extrabold">
 							{m.jejak_message_label()}
 							<textarea
 								bind:value={message}
@@ -314,7 +303,6 @@
 				<div class="flex flex-col gap-2 rounded-[30px_12px_30px_30px] bg-card p-5">
 					<div class="flex items-start justify-between gap-3">
 						<div class="flex flex-col">
-							<span class="font-black">{selected.name || m.jejak_anonymous()}</span>
 							<span class="font-mono text-[11px] text-muted-foreground"
 								>{dateFmt.format(new Date(selected.createdAt))} · {formatCoords(
 									selected.lat,
@@ -355,14 +343,11 @@
 							? 'bg-primary/10'
 							: 'hover:bg-well'}"
 					>
-						<span class="flex items-baseline justify-between gap-2">
-							<span class="truncate text-sm font-black">{f.name || m.jejak_anonymous()}</span>
-							<span class="flex-none font-mono text-[11px] text-muted-foreground"
-								>{dateFmt.format(new Date(f.createdAt))}</span
-							>
-						</span>
-						<span class="line-clamp-2 text-sm leading-snug break-words text-ink-soft"
+						<span class="line-clamp-2 text-sm leading-snug font-semibold break-words"
 							>{f.message}</span
+						>
+						<span class="font-mono text-[11px] text-muted-foreground"
+							>{dateFmt.format(new Date(f.createdAt))}</span
 						>
 					</button>
 				{:else}

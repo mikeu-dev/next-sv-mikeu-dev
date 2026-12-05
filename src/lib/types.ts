@@ -118,8 +118,6 @@ export interface DynamicIcon {
  */
 export interface Footprint {
 	id: string;
-	/** display name, optional ("" = anonymous); already censored */
-	name: string;
 	/** the note itself, already censored */
 	message: string;
 	lon: number;

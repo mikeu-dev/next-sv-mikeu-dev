@@ -56,7 +56,6 @@
 				<li class="flex flex-wrap items-start gap-4 p-4 {f.hidden ? 'opacity-60' : ''}">
 					<div class="min-w-0 flex-1 space-y-1">
 						<div class="flex flex-wrap items-center gap-2 text-sm">
-							<span class="font-semibold">{f.name || 'Anonim'}</span>
 							<span class="text-muted-foreground">{fmt.format(new Date(f.createdAt))}</span>
 							<span class="font-mono text-xs text-muted-foreground"
 								>{f.lat.toFixed(4)}, {f.lon.toFixed(4)}</span
