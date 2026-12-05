@@ -21,6 +21,8 @@
 		token,
 		locale,
 		label,
+		anonymous,
+		cover = () => [],
 		placing = false,
 		draft = null,
 		selectedId = null,
@@ -32,6 +34,10 @@
 		token: string;
 		locale: 'id' | 'en';
 		label: string;
+		/** display name for notes left without one */
+		anonymous: string;
+		/** screen boxes [x, y, w, h] (map pixels) covered by page UI, e.g. the side panel */
+		cover?: () => [number, number, number, number][];
 		placing?: boolean;
 		draft?: { lon: number; lat: number } | null;
 		selectedId?: string | null;
@@ -45,9 +51,15 @@
 	const ORBIT_DEG_PER_SEC = 1.5;
 	const RESUME_AFTER_MS = 6000;
 	const LABEL_FADE = [2600, 4200] as const;
+	/** notes show their balloon up to this camera distance (m), fading from the first */
+	const NOTE_FADE = [3800, 6000] as const;
+	/** at most this many note balloons at once; the rest show as dots until you zoom in */
+	const MAX_NOTE_BALLOONS = 40;
 
 	let container: HTMLDivElement;
 	let labelEls: HTMLDivElement[] = $state([]);
+	/** note balloons by footprint id */
+	let noteEls: Record<string, HTMLDivElement> = $state({});
 	let ready = $state(false);
 	let activeLandmark = $state<string | null>(null);
 	/** [lon, lat] of each highlighted place, for its label */
@@ -73,10 +85,40 @@
 		svgUri(
 			`<svg xmlns="http://www.w3.org/2000/svg" width="30" height="40" viewBox="0 0 30 40"><path d="M15 1C7.3 1 1 7.1 1 14.7 1 25 15 39 15 39s14-14 14-24.3C29 7.1 22.7 1 15 1z" fill="${fill}" stroke="#fff" stroke-width="2.5"/><circle cx="15" cy="15" r="5" fill="#fff"/></svg>`
 		);
-	const clusterImage = (count: number, fill: string) =>
-		svgUri(
-			`<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" fill="${fill}" stroke="#fff" stroke-width="3"/><text x="22" y="27" text-anchor="middle" font-family="Nunito, sans-serif" font-weight="900" font-size="14" fill="#fff">${count > 99 ? '99+' : count}</text></svg>`
-		);
+
+	/** Measured [width, height] of balloons and place labels (sizes don't change as they move). */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain cache read per frame, not UI state
+	const sizes = new Map<string, [number, number]>();
+	const sizeOf = (key: string, el: HTMLElement): [number, number] => {
+		let s = sizes.get(key);
+		if (!s) {
+			s = [el.offsetWidth, el.offsetHeight];
+			sizes.set(key, s);
+		}
+		return s;
+	};
+	$effect(() => {
+		void selectedId; // the selected balloon shows the full message
+		void footprints;
+		sizes.clear();
+	});
+
+	/** World position of each note, at ground height once the terrain is known. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain cache read per frame, not UI state
+	const noteAnchors = new Map<string, { at: CesiumNS; grounded: boolean }>();
+	function noteAnchor(f: Footprint) {
+		let a = noteAnchors.get(f.id);
+		if (!a || !a.grounded) {
+			let h: number | undefined = 0;
+			if (hasTerrain) h = viewer.scene.globe.getHeight(C.Cartographic.fromDegrees(f.lon, f.lat));
+			a = {
+				at: C.Cartesian3.fromDegrees(f.lon, f.lat, (h ?? groundOffset) + 2),
+				grounded: !hasTerrain || h !== undefined
+			};
+			noteAnchors.set(f.id, a);
+		}
+		return a.at;
+	}
 
 	function pauseOrbit() {
 		if (!viewer) return;
@@ -121,24 +163,33 @@
 
 	function syncNotes() {
 		if (!ready) return;
-		const primary = css('--primary', '#3e5c8a');
-		const route = css('--route', '#d9733a');
-		notes.entities.suspendEvents();
-		notes.entities.removeAll();
+		const primary = C.Color.fromCssColorString(css('--primary', '#3e5c8a'));
+		const route = C.Color.fromCssColorString(css('--route', '#d9733a'));
+		const wanted = new Set(footprints.map((f) => `fp:${f.id}`));
+		// Update in place: Cesium doesn't redraw an entity removed and re-added
+		// under the same id within one batch.
+		for (const e of [...notes.entities.values]) if (!wanted.has(e.id)) notes.entities.remove(e);
 		for (const f of footprints) {
-			notes.entities.add({
-				id: `fp:${f.id}`,
-				position: C.Cartesian3.fromDegrees(f.lon, f.lat, hasTerrain ? 0 : 1),
-				billboard: {
-					image: pinImage(f.id === selectedId ? route : primary),
-					verticalOrigin: C.VerticalOrigin.BOTTOM,
-					heightReference: hasTerrain ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE,
-					disableDepthTestDistance: Number.POSITIVE_INFINITY,
-					scale: f.id === selectedId ? 1.15 : 0.9
-				}
-			});
+			const id = `fp:${f.id}`;
+			const selected = f.id === selectedId;
+			// A dot marks every note's point; its balloon (HTML, below) shows the text.
+			const entity =
+				notes.entities.getById(id) ??
+				notes.entities.add({
+					id,
+					position: C.Cartesian3.fromDegrees(f.lon, f.lat, hasTerrain ? 0 : 1),
+					point: {
+						outlineColor: C.Color.WHITE,
+						outlineWidth: 2.5,
+						heightReference: hasTerrain
+							? C.HeightReference.CLAMP_TO_GROUND
+							: C.HeightReference.NONE,
+						disableDepthTestDistance: Number.POSITIVE_INFINITY
+					}
+				});
+			entity.point.color = selected ? primary : route;
+			entity.point.pixelSize = selected ? 12 : 9;
 		}
-		notes.entities.resumeEvents();
 		viewer.scene.requestRender();
 	}
 
@@ -346,18 +397,8 @@
 				C.Cartesian3.fromDegrees(lon, lat, (heights[i] ?? 0) + 2)
 			);
 
-			// Visitor notes, clustered when they crowd together
+			// Visitor notes: a dot per note; the text is shown in balloons (below)
 			notes = new C.CustomDataSource('jejak');
-			notes.clustering.enabled = true;
-			notes.clustering.pixelRange = 36;
-			notes.clustering.minimumClusterSize = 3;
-			notes.clustering.clusterEvent.addEventListener((entities: CesiumNS[], cluster: CesiumNS) => {
-				cluster.label.show = false;
-				cluster.billboard.show = true;
-				cluster.billboard.image = clusterImage(entities.length, css('--primary', '#3e5c8a'));
-				cluster.billboard.verticalOrigin = C.VerticalOrigin.CENTER;
-				cluster.billboard.disableDepthTestDistance = Number.POSITIVE_INFINITY;
-			});
 			await viewer.dataSources.add(notes);
 
 			// Labels for the highlighted places follow the camera
@@ -366,6 +407,7 @@
 			const scratch = new C.Cartesian2();
 			scene.postRender.addEventListener(() => {
 				const camPos = viewer.camera.positionWC;
+				const placeBoxes: [number, number, number, number][] = [];
 				anchors.forEach((anchor, i) => {
 					const el = labelEls[i];
 					if (!el) return;
@@ -374,6 +416,11 @@
 					if (!p || d > LABEL_FADE[1]) {
 						el.style.visibility = 'hidden';
 						return;
+					}
+					const btn = el.querySelector('.lm-btn') as HTMLElement | null;
+					if (btn) {
+						const [w, h] = sizeOf(`lm:${i}`, btn);
+						placeBoxes.push([p.x - 26, p.y - 30 - h, w, h + 30]);
 					}
 					const fade = Math.min(
 						1,
@@ -384,7 +431,82 @@
 					el.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
 					el.style.zIndex = String(Math.round(10000 - d / 10));
 				});
+				placeNoteBalloons(camPos, placeBoxes);
 			});
+
+			/**
+			 * Every note shows its text in a balloon at its point. Balloons that
+			 * would cover one already placed (newer notes and the selected one go
+			 * first, place labels are respected) wait as dots until the camera
+			 * gets close enough for them to fit.
+			 */
+			const canvas = viewer.canvas;
+			const noteScratch = new C.Cartesian2();
+			function placeNoteBalloons(camPos: CesiumNS, taken: [number, number, number, number][]) {
+				const W = canvas.clientWidth;
+				const H = canvas.clientHeight;
+				taken.push(...cover());
+				const order = selectedId
+					? [
+							...footprints.filter((f) => f.id === selectedId),
+							...footprints.filter((f) => f.id !== selectedId)
+						]
+					: footprints;
+				let shown = 0;
+				for (const f of order) {
+					const el = noteEls[f.id];
+					if (!el) continue;
+					const anchor = noteAnchor(f);
+					const p = toWindow(scene, anchor, noteScratch);
+					const d = C.Cartesian3.distance(camPos, anchor);
+					const isSelected = f.id === selectedId;
+					const hide = () => {
+						el.style.visibility = 'hidden';
+					};
+					if (!p || p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) {
+						hide();
+						continue;
+					}
+					if (!isSelected && (d > NOTE_FADE[1] || shown >= MAX_NOTE_BALLOONS)) {
+						hide();
+						continue;
+					}
+					const btn = el.querySelector('.nt-btn') as HTMLElement | null;
+					if (!btn) continue;
+					const [w, h] = sizeOf(`fp:${f.id}`, btn);
+					// The balloon sits above its point, to the right (see .nt-btn) or,
+					// if that spot is taken, flipped to the left.
+					const free = (box: [number, number, number, number]) =>
+						box[0] >= 4 &&
+						box[0] + box[2] <= W - 4 &&
+						box[1] >= 0 &&
+						!taken.some(
+							([x, y, bw, bh]) =>
+								// 6px of slack: touching edges are fine
+								box[0] + 6 < x + bw &&
+								box[0] + box[2] - 6 > x &&
+								box[1] + 6 < y + bh &&
+								box[1] + box[3] - 6 > y
+						);
+					const right: [number, number, number, number] = [p.x - 18, p.y - 30 - h, w, h + 30];
+					const left: [number, number, number, number] = [p.x + 18 - w, p.y - 30 - h, w, h + 30];
+					const box = free(right) ? right : free(left) ? left : isSelected ? right : null;
+					if (!box) {
+						hide();
+						continue;
+					}
+					el.classList.toggle('flip', box === left);
+					taken.push(box);
+					shown++;
+					const fade = isSelected
+						? 1
+						: Math.min(1, Math.max(0, (NOTE_FADE[1] - d) / (NOTE_FADE[1] - NOTE_FADE[0])));
+					el.style.visibility = 'visible';
+					el.style.opacity = String(fade);
+					el.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
+					el.style.zIndex = String(isSelected ? 20000 : 15000 - shown);
+				}
+			}
 
 			// Slow orbit around the town centre until the visitor takes over
 			target = C.Cartesian3.fromDegrees(JEJAK_CENTER.lon, JEJAK_CENTER.lat, groundOffset);
@@ -417,23 +539,6 @@
 			handler = new C.ScreenSpaceEventHandler(viewer.canvas);
 			handler.setInputAction((click: CesiumNS) => {
 				const picked = scene.pick(click.position);
-				const ids = Array.isArray(picked?.id) ? picked.id : null;
-				if (ids?.length) {
-					// a cluster: zoom in on its notes
-					const sphere = C.BoundingSphere.fromPoints(
-						ids.map((e: CesiumNS) => e.position.getValue(viewer.clock.currentTime))
-					);
-					pauseOrbit();
-					viewer.camera.flyToBoundingSphere(sphere, {
-						offset: new C.HeadingPitchRange(
-							viewer.camera.heading,
-							C.Math.toRadians(-40),
-							Math.max(400, sphere.radius * 4)
-						),
-						duration: 1.2
-					});
-					return;
-				}
 				const entityId: unknown = picked?.id?.id;
 				if (typeof entityId === 'string' && entityId.startsWith('fp:')) {
 					onSelect(entityId.slice(3));
@@ -494,6 +599,27 @@
 							{/if}
 						</span>
 					</span>
+				</button>
+			</div>
+		{/each}
+
+		<!-- Visitor notes: each note's text at the point its writer chose -->
+		{#each footprints as f (f.id)}
+			<div
+				bind:this={noteEls[f.id]}
+				class="nt absolute top-0 left-0"
+				class:selected={f.id === selectedId}
+				style="visibility: hidden"
+			>
+				<span class="nt-stem"></span>
+				<button
+					type="button"
+					class="nt-btn"
+					aria-label={`${f.name || anonymous}: ${f.message}`}
+					onclick={() => onSelect(f.id === selectedId ? null : f.id)}
+				>
+					<span class="nt-name">{f.name || anonymous}</span>
+					<span class="nt-msg">{f.message}</span>
 				</button>
 			</div>
 		{/each}
@@ -638,6 +764,87 @@
 		outline: 2px solid var(--primary);
 		outline-offset: 2px;
 	}
+	/* Visitor note balloons */
+	.nt {
+		will-change: transform, opacity;
+	}
+	.nt-stem {
+		position: absolute;
+		left: -1px;
+		bottom: 6px;
+		width: 2px;
+		height: 24px;
+		background: var(--route);
+	}
+	.nt.selected .nt-stem {
+		background: var(--primary);
+	}
+	.nt-btn {
+		all: unset;
+		position: absolute;
+		left: -18px;
+		bottom: 30px;
+		box-sizing: border-box;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		width: max-content;
+		max-width: 220px;
+		padding: 9px 13px 11px;
+		background: var(--card);
+		border-radius: 16px 16px 16px 4px;
+		box-shadow:
+			rgba(30, 32, 38, 0.14) 0 8px 18px,
+			rgba(30, 32, 38, 0.1) 0 1px 2px;
+		cursor: pointer;
+		pointer-events: auto;
+		font-family: inherit;
+		animation: lm-in 0.4s cubic-bezier(0.3, 1.3, 0.5, 1) backwards;
+	}
+	.nt-btn:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+	.nt-name {
+		font-size: 11.5px;
+		font-weight: 900;
+		color: var(--route);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.nt-msg {
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 1.35;
+		color: var(--foreground);
+		overflow-wrap: anywhere;
+		display: -webkit-box;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.nt:global(.flip) .nt-btn {
+		left: auto;
+		right: -18px;
+		border-radius: 16px 16px 4px 16px;
+	}
+	.nt.selected .nt-btn {
+		max-width: 280px;
+		background: var(--primary);
+	}
+	.nt.selected .nt-name {
+		color: #fff;
+		opacity: 0.8;
+	}
+	.nt.selected .nt-msg {
+		color: #fff;
+		-webkit-line-clamp: unset;
+		line-clamp: unset;
+		display: block;
+	}
+
 	/* Phones: names only, so nearby places don't pile up */
 	@media (max-width: 639px) {
 		.lm-body {
@@ -656,6 +863,15 @@
 		}
 		.lm-btn {
 			left: -18px;
+		}
+		.nt-btn {
+			max-width: 180px;
+			padding: 7px 11px 9px;
+		}
+		.nt-msg {
+			font-size: 12px;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
 		}
 	}
 	@keyframes lm-grow {

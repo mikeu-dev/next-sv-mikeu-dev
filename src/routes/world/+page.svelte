@@ -38,6 +38,31 @@
 	const mapUsable = $derived(status === 'ready' || status === 'basic');
 
 	let mapEl: HTMLDivElement;
+	let panelEl: HTMLElement;
+
+	/** Map areas hidden behind the side panel and the floating navbar (desktop). */
+	let coverBoxes: [number, number, number, number][] = [];
+	const cover = () => coverBoxes;
+	function measureCover() {
+		if (!panelEl || !mapEl || !window.matchMedia('(min-width: 1024px)').matches) {
+			coverBoxes = [];
+			return;
+		}
+		const m = mapEl.getBoundingClientRect();
+		const p = panelEl.getBoundingClientRect();
+		coverBoxes = [
+			[p.left - m.left - 8, p.top - m.top - 8, p.width + 16, p.height + 16],
+			[0, 0, m.width, 100]
+		];
+	}
+	$effect(() => {
+		if (!panelEl || !mapEl) return;
+		const ro = new ResizeObserver(measureCover);
+		ro.observe(panelEl);
+		ro.observe(mapEl);
+		measureCover();
+		return () => ro.disconnect();
+	});
 
 	function startPlacing() {
 		// On phones the map sits above the panel: bring it into view to pick a point.
@@ -122,6 +147,7 @@
 	<!-- Map -->
 	<div
 		bind:this={mapEl}
+		data-lenis-prevent
 		class="relative h-[62svh] min-h-[420px] scroll-mt-[88px] overflow-hidden bg-background lg:h-svh lg:min-h-[680px] lg:scroll-mt-0"
 	>
 		{#if status !== 'error'}
@@ -130,6 +156,8 @@
 				{locale}
 				token={PUBLIC_CESIUM_ION_TOKEN}
 				label={m.jejak_map_label()}
+				anonymous={m.jejak_anonymous()}
+				{cover}
 				{placing}
 				{draft}
 				{selectedId}
@@ -173,6 +201,7 @@
 
 	<!-- Panel: intro, leave a note, the selected note, latest notes -->
 	<aside
+		bind:this={panelEl}
 		class="relative z-10 mx-3 -mt-8 flex flex-col gap-2.5 pb-10 sm:mx-4 lg:absolute lg:top-[106px] lg:bottom-4 lg:left-4 lg:mx-0 lg:mt-0 lg:w-[400px] lg:pb-0"
 	>
 		<div class="shard flex flex-col">
