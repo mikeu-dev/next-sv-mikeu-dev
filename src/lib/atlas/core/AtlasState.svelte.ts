@@ -14,7 +14,7 @@ export class AtlasStateStore {
 	globalProgress = $state<number>(0.0);
 	activeSceneIndex = $state<number>(0);
 	activeScene = $state<AtlasScene | null>(null);
-	activeBeatNarrative = $state<string>('00° 31\' 12.4"S  107° 26\' 32.1"E');
+	activeBeatNarrative = $state<string>('06° 33\' 24.8"S  107° 26\' 35.9"E');
 	activeBeatSubtitle = $state<string>('PURWAKARTA REGIONAL ORIGIN POINT');
 	camera = $state<CameraState>({ x: 500, y: 500, zoom: 4.5, rotation: 0 });
 

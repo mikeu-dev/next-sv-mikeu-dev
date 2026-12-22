@@ -60,7 +60,7 @@
 	let confettiShown = false;
 	let showScrollTop = $state(false);
 	let liveStats = $state({ total: 0, today: 0 });
-	let lenis: Lenis;
+	let lenis: Lenis | undefined;
 
 	function scrollToTop() {
 		if (lenis) lenis.scrollTo(0, { duration: 0.5 });
@@ -74,13 +74,16 @@
 	onMount(() => {
 		// Smooth scrolling drives its own animation frame loop (no GSAP on every
 		// page: it was ~80 KiB of script the home page barely used).
-		lenis = new Lenis({
-			lerp: 0.1,
-			smoothWheel: true,
-			autoRaf: true
-		});
+		// Skipped for visitors who ask for reduced motion: they get native scrolling.
+		if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			lenis = new Lenis({
+				lerp: 0.1,
+				smoothWheel: true,
+				autoRaf: true
+			});
+		}
 
-		window.addEventListener('scroll', handleScroll);
+		window.addEventListener('scroll', handleScroll, { passive: true });
 
 		window.addEventListener('beforeinstallprompt', (e) => {
 			e.preventDefault();
@@ -141,6 +144,8 @@
 
 		if (page.url.pathname === '/' && !confettiShown) {
 			confettiShown = true;
+			// Decorative only: no confetti or sound for visitors who ask for reduced motion
+			if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 			const fire = () => {
 				fallingConfetti = true;
 				playConfettiSound();

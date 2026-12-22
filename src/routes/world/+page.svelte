@@ -28,6 +28,7 @@
 	let placing = $state(false);
 	let draft = $state<{ lon: number; lat: number } | null>(null);
 	let selectedId = $state<string | null>(null);
+	let globe = $state<ReturnType<typeof JejakGlobe>>();
 	let selected = $derived(footprints.find((f) => f.id === selectedId) ?? null);
 
 	let message = $state('');
@@ -152,6 +153,7 @@
 	>
 		{#if status !== 'error'}
 			<JejakGlobe
+				bind:this={globe}
 				{footprints}
 				{locale}
 				token={PUBLIC_CESIUM_ION_TOKEN}
@@ -270,11 +272,18 @@
 						</div>
 					</form>
 				{:else if placing}
-					<button
-						type="button"
-						onclick={cancel}
-						class="btn-pill-line min-h-12 self-start text-[15px]">{m.jejak_cancel()}</button
-					>
+					<div class="flex flex-wrap gap-2">
+						<button
+							type="button"
+							onclick={() => globe?.pickCentre()}
+							class="btn-pill-solid min-h-12 px-5 text-[15px]">{m.jejak_pick_centre()}</button
+						>
+						<button
+							type="button"
+							onclick={cancel}
+							class="btn-pill-line min-h-12 px-5 text-[15px]">{m.jejak_cancel()}</button
+						>
+					</div>
 				{:else}
 					<button
 						type="button"

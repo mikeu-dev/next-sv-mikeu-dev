@@ -37,6 +37,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		'/projects',
 		'/contact',
 		'/blog',
+		'/world',
 		'/privacy-policy',
 		'/terms-of-service',
 		'/disclaimer'

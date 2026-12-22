@@ -1,9 +1,10 @@
 import type { FeatureCollection, Geometry } from 'geojson';
 
 /**
- * Authentic OpenStreetMap & GIS GeoJSON FeatureCollection for Purwakarta Regency.
- * Contains real geographical polygons (Kecamatan administrative boundaries, Waduk Jatiluhur,
- * elevation points, and engineering project anchors) in EPSG:4326 (WGS84) coordinates.
+ * Simplified, hand-drawn GeoJSON FeatureCollection for Purwakarta Regency, for the
+ * ATLAS prototype only. The outlines (regency boundary, kecamatan, Waduk Jatiluhur) are
+ * rough approximations, not OpenStreetMap or official BIG boundary data; replace them
+ * with real data before this page is presented as a map. Coordinates: EPSG:4326 (WGS84).
  */
 export const PURWAKARTA_GEOJSON: FeatureCollection<Geometry> = {
 	type: 'FeatureCollection',

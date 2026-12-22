@@ -11,6 +11,7 @@
 	import TileLayer from 'ol/layer/Tile';
 	import VectorLayer from 'ol/layer/Vector';
 	import XYZ from 'ol/source/XYZ';
+	import Attribution from 'ol/control/Attribution';
 	import VectorSource from 'ol/source/Vector';
 	import GeoJSON from 'ol/format/GeoJSON';
 	import { fromLonLat } from 'ol/proj';
@@ -26,6 +27,8 @@
 	let { engine }: Props = $props();
 
 	let mapContainer: HTMLDivElement;
+	/** sits above the HUD overlay so the vignette never hides the map credit */
+	let attributionEl: HTMLDivElement;
 	let olMap: Map | null = null;
 	let vectorSource: VectorSource;
 
@@ -117,7 +120,7 @@
 	onMount(() => {
 		if (!mapContainer) return;
 
-		// Load Real GeoJSON Features into Vector Source
+		// Load the (simplified) GeoJSON features into the vector source
 		vectorSource = new VectorSource({
 			features: new GeoJSON().readFeatures(PURWAKARTA_GEOJSON, {
 				featureProjection: 'EPSG:3857'
@@ -150,7 +153,8 @@
 				maxZoom: 18,
 				rotation: 0
 			}),
-			controls: []
+			// OSM and CARTO require their credit to stay visible on the map
+			controls: [new Attribution({ target: attributionEl, collapsible: false })]
 		});
 
 		// Click interaction on Map Features
@@ -256,6 +260,9 @@
 		<div class="absolute bottom-2 left-2 size-4 border-b-2 border-l-2 border-[#38bdf8]"></div>
 		<div class="absolute right-2 bottom-2 size-4 border-r-2 border-b-2 border-[#38bdf8]"></div>
 	</div>
+
+	<!-- 3. Map credit (OSM / CARTO), above the overlay -->
+	<div bind:this={attributionEl} class="atlas-attribution absolute right-8 bottom-2 z-20"></div>
 </div>
 
 <style>

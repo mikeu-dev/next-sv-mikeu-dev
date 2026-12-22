@@ -327,6 +327,7 @@
 	"jejak_point_chosen": "Titik dipilih: {coords}",
 	"jejak_change_point": "Ganti titik",
 	"jejak_cancel": "Batal",
+	"jejak_pick_centre": "Pakai titik tengah peta",
 	"jejak_message_label": "Pesan",
 	"jejak_message_placeholder": "Salam dari Situ Buleud…",
 	"jejak_submit": "Kirim jejak",

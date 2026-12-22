@@ -29,6 +29,7 @@
 <SEO
 	title="ATLAS — Interactive Spatial Portfolio | Riki Ruswandi"
 	description="Explore the engineering journey, geospatial systems, enterprise architecture, and verified production evidence of Riki Ruswandi."
+	noindex={true}
 />
 
 <!-- Root Viewport Wrapper -->

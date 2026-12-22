@@ -18,7 +18,7 @@ export const ATLAS_SCENES: readonly AtlasScene[] = [
 					{
 						startProgress: 0.0,
 						endProgress: 0.35,
-						narrativeText: '00° 31\' 12.4"S  107° 26\' 32.1"E',
+						narrativeText: '06° 33\' 24.8"S  107° 26\' 35.9"E',
 						subtitle: 'PURWAKARTA REGIONAL ORIGIN POINT',
 						actions: [{ type: 'focus', target: { x: 500, y: 500 }, zoom: 4.5 }]
 					}
