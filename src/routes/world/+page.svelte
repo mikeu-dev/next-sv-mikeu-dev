@@ -6,6 +6,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { PUBLIC_CESIUM_ION_TOKEN } from '$app/env/public';
 	import SEO from '#lib/components/seo/seo.svelte';
+	import TrakteerSupport from '#lib/components/guest/support/trakteer-support.svelte';
 	import JejakGlobe, {
 		type GlobeStatus
 	} from '#lib/components/guest/sections/jejak/jejak-globe.svelte';
@@ -294,6 +295,9 @@
 					>
 						{feedback.text}
 					</p>
+					{#if feedback.kind === 'ok'}
+						<TrakteerSupport description={m.support_jejak_desc()} />
+					{/if}
 				{/if}
 			</div>
 		</div>

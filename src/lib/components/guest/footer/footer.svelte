@@ -3,6 +3,7 @@
 	import { localizeHref } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { SocialLink } from '#lib/types.js';
+	import TrakteerSupport from '#lib/components/guest/support/trakteer-support.svelte';
 
 	let {
 		socials = [],
@@ -44,6 +45,11 @@
 		<div class="flex max-w-xl flex-col gap-1.5">
 			<span class="text-lg font-black">mikeu<span class="text-primary">.gis</span></span>
 			<span class="text-sm text-ink-soft">{m.gis_footer_blurb()}</span>
+			<TrakteerSupport
+				variant="link"
+				cta={m.support_footer_cta()}
+				class="mt-1 self-start text-sm font-extrabold"
+			/>
 			<span class="mt-3 font-mono text-[13px] text-muted-foreground">
 				© {new Date().getFullYear()} Riki Ruswandi · {m.gis_footer_clock()}
 				<b class="text-foreground tabular-nums">{clock || '--:--:--'}</b> WIB

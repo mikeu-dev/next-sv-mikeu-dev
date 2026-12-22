@@ -8,6 +8,7 @@
 	import { toast } from 'svelte-sonner';
 	import Icon from '#lib/components/ui/icon.svelte';
 	import SEO from '#lib/components/seo/seo.svelte';
+	import TrakteerSupport from '#lib/components/guest/support/trakteer-support.svelte';
 	import JourneyRoute from '#lib/components/guest/sections/journey/journey-route.svelte';
 	import { PUBLIC_CONTACT_EMAIL } from '$app/env/public';
 	import PageHeader from '#lib/components/guest/map/page-header.svelte';
@@ -308,6 +309,13 @@
 			</div>
 		</div>
 	</section>
+
+	<TrakteerSupport
+		variant="banner"
+		title={m.support_about_title()}
+		description={m.support_about_desc()}
+		class="map-reveal"
+	/>
 
 	<a
 		href={localizeHref('/contact')}

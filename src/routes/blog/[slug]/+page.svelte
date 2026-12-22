@@ -2,7 +2,6 @@
 	import type { PageData } from './$types';
 	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { PUBLIC_TRAKTEER_URL } from '$app/env/public';
 	import MarkdownRenderer from '#lib/components/ui/markdown-renderer.svelte';
 	import ReadingProgress from '#lib/components/blog/reading-progress.svelte';
 	import TableOfContents from '#lib/components/blog/table-of-contents.svelte';
@@ -11,6 +10,7 @@
 	import BlogShare from '#lib/components/blog/blog-share.svelte';
 	import MapThumb from '#lib/components/guest/map/map-thumb.svelte';
 	import SEO from '#lib/components/seo/seo.svelte';
+	import TrakteerSupport from '#lib/components/guest/support/trakteer-support.svelte';
 	import { optimizeImage } from '#lib/utils/image.util.js';
 
 	let { data }: { data: PageData } = $props();
@@ -143,17 +143,7 @@
 						>{m.gis_about_me_link()}</a
 					>
 				</div>
-				{#if PUBLIC_TRAKTEER_URL}
-					<div class="flex flex-col gap-3 rounded-leaf-r bg-well p-4">
-						<span class="text-sm leading-normal text-ink-soft">{m.blog_support_desc()}</span>
-						<a
-							href={PUBLIC_TRAKTEER_URL}
-							target="_blank"
-							rel="noopener noreferrer"
-							class="btn-pill-solid min-h-11 text-[15px]">{m.blog_support_cta()}</a
-						>
-					</div>
-				{/if}
+				<TrakteerSupport description={m.blog_support_desc()} />
 			</div>
 		</aside>
 	</div>
