@@ -4,6 +4,7 @@
 	import ProjectReactions from '#lib/components/project/project-reactions.svelte';
 	import ProjectShare from '#lib/components/project/project-share.svelte';
 	import MapThumb from '#lib/components/guest/map/map-thumb.svelte';
+	import TrakteerSupport from '#lib/components/guest/support/trakteer-support.svelte';
 	import { toMapProjects } from '#lib/components/guest/map/project-geo.js';
 	import { getLocalizedProject } from '#lib/utils/project-mapper.js';
 	import { optimizeImage } from '#lib/utils/image.util.js';
@@ -270,6 +271,12 @@
 		<ProjectReactions reactions={data.reactions} />
 		<ProjectShare title={project.title} />
 	</div>
+
+	<TrakteerSupport
+		variant="banner"
+		title={m.support_project_title()}
+		description={m.support_project_desc()}
+	/>
 
 	{#if related.length}
 		<section aria-labelledby="rl" class="flex flex-col gap-5">

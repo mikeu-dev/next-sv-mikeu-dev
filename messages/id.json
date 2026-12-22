@@ -347,5 +347,11 @@
 	"jejak_map_basic": "Mode peta dasar: bangunan 3D belum aktif.",
 	"jejak_landmarks": "Kawasan sorotan",
 	"jejak_show_on_map": "Lihat di peta",
-	"jejak_error_bounds": "Pilih titik di wilayah Purwakarta."
+	"jejak_error_bounds": "Pilih titik di wilayah Purwakarta.",
+	"support_footer_cta": "Traktir saya kopi",
+	"support_project_title": "Suka dengan proyek ini?",
+	"support_project_desc": "Proyek ini saya kerjakan di sela waktu. Traktiran kecil bikin saya semangat membangun yang berikutnya.",
+	"support_about_title": "Mau dukung dengan cara lain?",
+	"support_about_desc": "Kalau tulisan, proyek, atau peta di sini pernah membantu, kamu bisa traktir saya kopi lewat Trakteer.",
+	"support_jejak_desc": "Senang kamu mampir. Kalau mau, traktir saya kopi juga."
 }

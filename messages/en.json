@@ -347,5 +347,11 @@
 	"jejak_map_basic": "Basic map mode: 3D buildings are not enabled.",
 	"jejak_landmarks": "Highlighted places",
 	"jejak_show_on_map": "Show on map",
-	"jejak_error_bounds": "Pick a point within Purwakarta."
+	"jejak_error_bounds": "Pick a point within Purwakarta.",
+	"support_footer_cta": "Buy me a coffee",
+	"support_project_title": "Like this project?",
+	"support_project_desc": "I build these in my spare time. A small tip keeps me going on the next one.",
+	"support_about_title": "Want to support another way?",
+	"support_about_desc": "If any of the writing, projects or maps here helped you, you can buy me a coffee on Trakteer.",
+	"support_jejak_desc": "Glad you stopped by. Feel free to buy me a coffee too."
 }
