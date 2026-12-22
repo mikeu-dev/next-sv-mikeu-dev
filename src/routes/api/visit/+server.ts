@@ -3,7 +3,6 @@ import { dev } from '$app/env';
 import { VERCEL_ENV } from '$app/env/private';
 import { UAParser } from 'ua-parser-js';
 import { VisitorService } from '#lib/server/services/visitor.service.js';
-import { resolveGeo } from '#lib/server/services/geo.service.js';
 import { checkRateLimit } from '#lib/server/middleware/rate-limit.js';
 import { isHumanBrowser, visitBodySchema } from '#lib/server/utils/visit-request.js';
 
@@ -46,32 +45,21 @@ export const POST: RequestHandler = async (event) => {
 	});
 
 	try {
-		let ip = '0.0.0.0';
-		try {
-			ip = event.getClientAddress();
-		} catch {
-			/* unavailable outside a real request */
-		}
+		// No IP address or location is recorded: only browser, OS, device type,
+		// language, referrer and page path.
 		const parser = new UAParser(userAgent ?? '');
 		const browser = parser.getBrowser();
 		const os = parser.getOS();
-		const geo = await resolveGeo(request, ip);
 
 		// Awaited (not fire-and-forget) so the serverless function is not frozen
 		// before the write lands.
 		await visitorService.increment({
-			ip,
 			browser: `${browser.name || 'Unknown'} ${browser.version || ''}`.trim(),
 			os: `${os.name || 'Unknown'} ${os.version || ''}`.trim(),
 			device: parser.getDevice().type || 'desktop',
 			referer: referrer || null,
 			language,
-			path,
-			country: geo.country,
-			city: geo.city,
-			region: geo.region,
-			latitude: geo.latitude,
-			longitude: geo.longitude
+			path
 		});
 	} catch (error) {
 		console.error('Failed to record visit', error);

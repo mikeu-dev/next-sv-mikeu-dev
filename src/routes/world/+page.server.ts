@@ -1,27 +1,14 @@
-﻿import type { PageServerLoad } from './$types';
-import { VisitorService } from '#lib/server/services/visitor.service.js';
+import type { PageServerLoad } from './$types';
+import { footprintService } from '#lib/server/services/footprint.service.js';
 
-// Live data: never prerender (the root layout's prerender = 'auto' froze this
-// page at build time, so the map only changed on each deploy).
+// Live data: never prerender.
 export const prerender = false;
 
-/**
- * Server load function untuk /world page.
- * Fetch aggregated geo data dan stats untuk Folded World visualization.
- */
-export const load: PageServerLoad = async () => {
-	const visitorService = new VisitorService();
-
-	const [geoNodes, stats] = await Promise.all([
-		visitorService.getGeoAggregation(500),
-		visitorService.getStats()
-	]);
-
-	return {
-		geoNodes,
-		stats: {
-			total: stats?.total ?? 0,
-			today: stats?.today ?? 0
-		}
-	};
+export const load: PageServerLoad = async ({ setHeaders, locals }) => {
+	setHeaders({
+		'cache-control': locals.user
+			? 'private, no-store'
+			: 'public, s-maxage=30, stale-while-revalidate=120'
+	});
+	return { footprints: await footprintService.listPublic() };
 };

@@ -9,7 +9,7 @@ The site is bilingual: Indonesian is the default (`/`), English lives under `/en
 - [Beranda / Home](https://www.mikeudev.my.id/): Overview with featured project layers, capabilities, career timeline, and latest blog posts. English: https://www.mikeudev.my.id/en/
 - [Proyek / Projects](https://www.mikeudev.my.id/projects): Portfolio of GIS, ERP, and web projects, including Geovara (GeoJSON editor), Satu Peta Kabupaten Purwakarta, and the Jatiluhur irrigation management unit system.
 - [Blog](https://www.mikeudev.my.id/blog): Notes on web development, GIS, and AI.
-- [Jejak / Footprints](https://www.mikeudev.my.id/world): Hex-grid world map (Equal Earth projection) of where the site's visitors come from, each drawn back to Purwakarta.
+- [Jejak / Footprints](https://www.mikeudev.my.id/world): A map guestbook on a 3D map of Purwakarta: highlighted places introduce the town, and visitors leave short notes at points they choose on the map. Visitor locations are not recorded.
 - [Tentang / About](https://www.mikeudev.my.id/about): Background, experience, and skills.
 - [Kontak / Contact](https://www.mikeudev.my.id/contact): How to get in touch for projects or collaboration.
 

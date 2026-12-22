@@ -8,13 +8,17 @@
  *
  * RESOLUTION:
  * We now use the "Summary Document Pattern" (Pre-aggregation).
- * 1. Analytics and Geo data are updated INCREMENTALLY on every visit via `updateGeoSummary` and `updateAnalyticsSummary`.
+ * 1. Analytics data is updated INCREMENTALLY on every visit via `updateAnalyticsSummary`.
+ *
+ * PRIVACY (2026-12): no visitor location is recorded — no IP address, country,
+ * city or coordinates. Location data stored before that is deleted once by
+ * `purgeLocationData` (see LOCATION_PURGE_VERSION).
  * 2. The dashboard reads only the summary documents (1 read each) instead of raw logs.
  * 3. Result: Read operations reduced by 99.8% (from 3000+ per load to ~3 per load).
  */
 
 import { db } from '#lib/server/firebase/firebase.server.js';
-import { FieldValue, FieldPath } from 'firebase-admin/firestore';
+import { FieldValue } from 'firebase-admin/firestore';
 import { VisitorRepository } from '../repositories/visitor.repository';
 import { persistentCache } from '../utils/cache.util';
 import { VERCEL_ENV } from '$app/env/private';
@@ -26,7 +30,6 @@ export interface VisitorStats {
 }
 
 export interface VisitorLogData {
-	ip: string;
 	browser: string;
 	os: string;
 	device: string;
@@ -34,12 +37,6 @@ export interface VisitorLogData {
 	language: string | null;
 	path: string;
 	timestamp?: Date | null;
-	// Geo fields — populated via GeoIP service
-	country?: string | null;
-	city?: string | null;
-	region?: string | null;
-	latitude?: number | null;
-	longitude?: number | null;
 }
 
 export interface VisitorAnalytics {
@@ -49,24 +46,17 @@ export interface VisitorAnalytics {
 	referrers: [string, number][];
 }
 
-/** Aggregated geo node untuk Folded World visualization */
-export interface GeoNode {
-	readonly id: string;
-	readonly country: string;
-	readonly city: string | null;
-	readonly latitude: number;
-	readonly longitude: number;
-	readonly count: number;
-	readonly lastVisit: string;
-	readonly browsers: string[];
-	readonly devices: string[];
-}
-
 import { sanitizeForFirestore } from '../utils/firestore';
-import { geoEntries, geoKey, isDevPlace, isPlottable, planGeoRepair } from '../utils/geo-summary';
 
-/** How often a broken geo summary may trigger a repair (reads recent logs). */
-const GEO_REPAIR_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/** Fields of old visitor logs that held location data (deleted by the purge). */
+const LOCATION_FIELDS = ['ip', 'country', 'city', 'region', 'latitude', 'longitude'] as const;
+/** Geo summaries the old visitor map read from (deleted by the purge). */
+const GEO_SUMMARY_DOCS = ['geo_aggregation', 'geo_aggregation_legacy', 'geo_excluded'] as const;
+/** Bump to run the location purge again. Stored on counters/visitors.locationPurge. */
+const LOCATION_PURGE_VERSION = 1;
+/** Logs cleaned per purge run (one batched write per 400). */
+const PURGE_BATCH = 400;
+const PURGE_MAX_PER_RUN = 2000;
 
 /**
  * Counting scheme stored on `counters/visitors.countingVersion`.
@@ -81,7 +71,6 @@ export class VisitorService {
 	private readonly logCollectionName = 'visitor_logs';
 	private readonly summaryCollectionName = 'summaries';
 	private readonly docId = 'visitors';
-	private readonly geoSummaryDocId = 'geo_aggregation';
 	private readonly analyticsSummaryDocId = 'analytics_aggregation';
 	private repository = new VisitorRepository();
 
@@ -101,7 +90,6 @@ export class VisitorService {
 
 		// Invalidate caches on increment
 		persistentCache.clear('visitor_stats');
-		persistentCache.clear('geo_aggregation');
 		persistentCache.clear('analytics_summary');
 
 		const ref = currentDb.collection(this.collectionName).doc(this.docId);
@@ -131,102 +119,17 @@ export class VisitorService {
 			});
 
 			if (logData) {
-				const geoUpdate =
-					logData.country && logData.latitude != null && logData.longitude != null
-						? this.updateGeoSummary(logData)
-						: Promise.resolve();
-
-				// Run log write + geo + analytics in parallel — none depend on each other
+				// Log write + analytics in parallel — neither depends on the other
 				await Promise.all([
 					currentDb.collection(this.logCollectionName).add({
 						...sanitizeForFirestore(logData),
 						timestamp: FieldValue.serverTimestamp()
 					}),
-					geoUpdate,
 					this.updateAnalyticsSummary(logData)
 				]);
 			}
 		} catch (error) {
 			console.error('VisitorService: Error during increment', error);
-		}
-	}
-
-	/**
-	 * Updates the pre-aggregated geo summary document.
-	 * This turns thousands of reads into just 1 read for the map visualization.
-	 */
-	private async updateGeoSummary(log: VisitorLogData): Promise<void> {
-		const currentDb = this.db;
-		if (!currentDb) return;
-
-		const summaryRef = currentDb.collection(this.summaryCollectionName).doc(this.geoSummaryDocId);
-		const key = geoKey(log.country as string, log.city);
-
-		try {
-			await currentDb.runTransaction(async (t) => {
-				const doc = await t.get(summaryRef);
-				const now = new Date().toISOString();
-
-				if (!doc.exists) {
-					t.set(summaryRef, {
-						[key]: {
-							country: log.country,
-							city: log.city || null,
-							latitude: log.latitude,
-							longitude: log.longitude,
-							count: 1,
-							lastVisit: now,
-							browsers: log.browser ? [log.browser] : [],
-							devices: log.device ? [log.device] : []
-						},
-						updatedAt: now
-					});
-				} else {
-					const data = doc.data() || {};
-					const existing = data[key] || {
-						country: log.country,
-						city: log.city || null,
-						latitude: log.latitude,
-						longitude: log.longitude,
-						count: 0,
-						browsers: [],
-						devices: []
-					};
-
-					// Limit array sizes to keep document small
-					const browsers = Array.from(new Set([...existing.browsers, log.browser])).slice(0, 5);
-					const devices = Array.from(new Set([...existing.devices, log.device])).slice(0, 5);
-
-					// Use FieldPath (not dotted strings) so a country/city containing a
-					// literal "." (e.g. "St. Petersburg") is treated as one field
-					// segment, matching how the flat key was written by set() above.
-					// Location fields are written on every visit: a place seen for the
-					// first time must get them too, or the map cannot plot it.
-					t.update(
-						summaryRef,
-						new FieldPath(key, 'country'),
-						log.country,
-						new FieldPath(key, 'city'),
-						log.city || null,
-						new FieldPath(key, 'latitude'),
-						log.latitude,
-						new FieldPath(key, 'longitude'),
-						log.longitude,
-						new FieldPath(key, 'count'),
-						FieldValue.increment(1),
-						new FieldPath(key, 'lastVisit'),
-						now,
-						new FieldPath(key, 'browsers'),
-						browsers,
-						new FieldPath(key, 'devices'),
-						devices,
-						'updatedAt',
-						now
-					);
-				}
-			});
-		} catch (error) {
-			console.error('VisitorService: Failed to update geo summary', error);
 		}
 	}
 
@@ -299,9 +202,16 @@ export class VisitorService {
 				try {
 					const doc = await currentDb.collection(this.collectionName).doc(this.docId).get();
 					if (!doc.exists) return null;
-					let data = doc.data() as VisitorStats & { countingVersion?: number };
+					let data = doc.data() as VisitorStats & {
+						countingVersion?: number;
+						locationPurge?: number;
+					};
 					if ((data.countingVersion ?? 1) < COUNTING_VERSION && VERCEL_ENV === 'production') {
 						data = (await this.archiveLegacyCounts()) ?? data;
+					}
+					if ((data.locationPurge ?? 0) < LOCATION_PURGE_VERSION && VERCEL_ENV === 'production') {
+						// Runs in the background; done once all old location data is gone.
+						void this.purgeLocationData();
 					}
 					const todayDate = new Date().toLocaleDateString('en-CA', {
 						timeZone: 'Asia/Jakarta'
@@ -342,7 +252,6 @@ export class VisitorService {
 		const counters = currentDb.collection(this.collectionName);
 		const summaries = currentDb.collection(this.summaryCollectionName);
 		const counterRef = counters.doc(this.docId);
-		const geoRef = summaries.doc(this.geoSummaryDocId);
 		const analyticsRef = summaries.doc(this.analyticsSummaryDocId);
 		const now = new Date().toISOString();
 		const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
@@ -350,21 +259,11 @@ export class VisitorService {
 
 		try {
 			const archived = await currentDb.runTransaction(async (t) => {
-				const [counter, geo, analytics] = await Promise.all([
-					t.get(counterRef),
-					t.get(geoRef),
-					t.get(analyticsRef)
-				]);
+				const [counter, analytics] = await Promise.all([t.get(counterRef), t.get(analyticsRef)]);
 				const current = counter.data() as (VisitorStats & { countingVersion?: number }) | undefined;
 				if ((current?.countingVersion ?? 1) >= COUNTING_VERSION) return false;
 
 				t.set(counters.doc(`${this.docId}_legacy`), { ...current, archivedAt: now });
-				if (geo.exists) {
-					t.set(summaries.doc(`${this.geoSummaryDocId}_legacy`), {
-						...geo.data(),
-						archivedAt: now
-					});
-				}
 				if (analytics.exists) {
 					t.set(summaries.doc(`${this.analyticsSummaryDocId}_legacy`), {
 						...analytics.data(),
@@ -372,7 +271,6 @@ export class VisitorService {
 					});
 				}
 				t.set(counterRef, { ...fresh, countingVersion: COUNTING_VERSION, countingSince: now });
-				t.set(geoRef, { updatedAt: now });
 				t.set(analyticsRef, {
 					topPages: {},
 					deviceMix: {},
@@ -383,7 +281,6 @@ export class VisitorService {
 				return true;
 			});
 			if (archived) {
-				persistentCache.clear('geo_aggregation');
 				persistentCache.clear('analytics_summary');
 				console.log('VisitorService: archived legacy visitor counts and reset the counters');
 			}
@@ -467,171 +364,59 @@ export class VisitorService {
 	}
 
 	/**
-	 * Get aggregated geo data for Folded World visualization.
-	 * Now uses the Pre-aggregated Summary document (1 Read) instead of querying thousands of logs.
+	 * Deletes visitor location data recorded before location tracking was
+	 * removed: the geo summary documents, and the IP / country / city / region /
+	 * coordinate fields of old visitor logs. Works through the logs in batches
+	 * (at most PURGE_MAX_PER_RUN per call, to stay within Firestore quotas) and
+	 * marks counters/visitors.locationPurge once nothing is left. Safe to call
+	 * repeatedly and concurrently; also run from the daily cleanup cron.
 	 */
-	async getGeoAggregation(limit: number = 500): Promise<GeoNode[]> {
-		const cacheKey = 'geo_aggregation';
-
-		return persistentCache.getWithFetch(
-			cacheKey,
-			async () => {
-				const currentDb = this.db;
-				if (!currentDb) return [];
-
-				try {
-					// Make sure a pending switch to browser counting (which resets the
-					// summary) has happened before the summary is read and cached.
-					await this.getStats();
-					// Read from the pre-aggregated summary document (ONLY 1 READ!)
-					const summaryDoc = await currentDb
-						.collection(this.summaryCollectionName)
-						.doc(this.geoSummaryDocId)
-						.get();
-
-					if (!summaryDoc.exists) {
-						console.log('Geo Summary not found, falling back to log aggregation');
-						return this.fallbackGeoAggregation(Math.min(limit, 50));
-					}
-
-					let data = summaryDoc.data() || {};
-					const broken = geoEntries(data).some(
-						([key, node]) => isDevPlace(key, node) || !isPlottable(node)
-					);
-					if (broken) data = await this.repairGeoSummary(data);
-
-					return geoEntries(data)
-						.filter(([key, node]) => isPlottable(node) && !isDevPlace(key, node))
-						.map(([id, node]) => ({ id, ...(node as Omit<GeoNode, 'id'>) }))
-						.sort((a, b) => b.count - a.count)
-						.slice(0, limit);
-				} catch (error: unknown) {
-					if (
-						error &&
-						typeof error === 'object' &&
-						'code' in error &&
-						(error as { code: number }).code === 8
-					) {
-						console.error('VisitorService: Quota exceeded while fetching geo aggregation');
-						return persistentCache.get<GeoNode[]>(cacheKey) || [];
-					}
-					console.error('VisitorService: Failed to get geo aggregation', error);
-					return [];
-				}
-			},
-			30 * 60 * 1000 // 30 minutes
-		);
-	}
-
-	/**
-	 * Fills places in the geo summary that were saved without country / city /
-	 * coordinates (an earlier bug only wrote them for the very first place) from
-	 * recent visitor logs, and drops mock "(Dev)" places. Runs at most once a
-	 * day; returns the summary data with the repair applied.
-	 */
-	async repairGeoSummary(
-		data: Record<string, unknown>,
-		{ force = false, logLimit = 2000 } = {}
-	): Promise<Record<string, unknown>> {
+	async purgeLocationData(): Promise<{ logsCleaned: number; done: boolean }> {
 		const currentDb = this.db;
-		if (!currentDb) return data;
-
-		const meta = (data._meta ?? {}) as { geoRepairAt?: string };
-		const last = meta.geoRepairAt ? Date.parse(meta.geoRepairAt) : 0;
-		if (!force && Date.now() - last < GEO_REPAIR_INTERVAL_MS) return data;
-
-		const summaryRef = currentDb.collection(this.summaryCollectionName).doc(this.geoSummaryDocId);
+		if (!currentDb || this.purging) return { logsCleaned: 0, done: false };
+		this.purging = true;
 		try {
-			// Claim the run first so concurrent instances do not repeat it.
-			await summaryRef.update(new FieldPath('_meta', 'geoRepairAt'), new Date().toISOString());
+			const summaries = currentDb.collection(this.summaryCollectionName);
+			await Promise.all(GEO_SUMMARY_DOCS.map((id) => summaries.doc(id).delete()));
 
-			const logs = await this.repository.getWithGeoData(logLimit);
-			const plan = planGeoRepair(data, logs);
-
-			const fields: unknown[] = [];
-			for (const [key, patch] of Object.entries(plan.patches)) {
-				for (const [field, value] of Object.entries(patch)) {
-					fields.push(new FieldPath(key, field), value);
+			const strip = Object.fromEntries(LOCATION_FIELDS.map((f) => [f, FieldValue.delete()]));
+			let cleaned = 0;
+			let done = false;
+			while (cleaned < PURGE_MAX_PER_RUN) {
+				// Every old log has an `ip` field; logs written since never do.
+				const snapshot = await currentDb
+					.collection(this.logCollectionName)
+					.where('ip', '!=', null)
+					.limit(PURGE_BATCH)
+					.get();
+				if (snapshot.empty) {
+					done = true;
+					break;
 				}
+				const batch = currentDb.batch();
+				snapshot.docs.forEach((doc) => batch.update(doc.ref, strip));
+				await batch.commit();
+				cleaned += snapshot.size;
 			}
-			for (const key of plan.remove) fields.push(new FieldPath(key), FieldValue.delete());
 
-			if (fields.length) {
-				const [first, firstValue, ...rest] = fields;
-				await summaryRef.update(first as FieldPath, firstValue, ...rest);
-				persistentCache.clear('geo_aggregation');
+			if (done) {
+				await currentDb.collection(this.collectionName).doc(this.docId).update({
+					locationPurge: LOCATION_PURGE_VERSION,
+					locationPurgedAt: new Date().toISOString()
+				});
+				persistentCache.clear('visitor_stats');
 			}
-			console.log(
-				`VisitorService: geo summary repaired ${Object.keys(plan.patches).length} places, removed ${plan.remove.length}, ${plan.unresolved.length} still without coordinates`
-			);
-
-			const next: Record<string, unknown> = { ...data };
-			for (const [key, patch] of Object.entries(plan.patches)) {
-				next[key] = { ...(next[key] as object), ...patch };
-			}
-			for (const key of plan.remove) delete next[key];
-			return next;
+			console.log(`VisitorService: location purge cleaned ${cleaned} logs (done: ${done})`);
+			return { logsCleaned: cleaned, done };
 		} catch (error) {
-			console.error('VisitorService: Failed to repair geo summary', error);
-			return data;
+			console.error('VisitorService: location purge failed', error);
+			return { logsCleaned: 0, done: false };
+		} finally {
+			this.purging = false;
 		}
 	}
+	private purging = false;
 
-	/**
-	 * Limited fallback to avoid quota kill.
-	 */
-	private async fallbackGeoAggregation(limit: number): Promise<GeoNode[]> {
-		try {
-			// Limit drastically reduced from 1000 to 50
-			const logs = await this.repository.getWithGeoData(limit);
-			const geoMap = new Map<
-				string,
-				{
-					country: string;
-					city: string | null;
-					latitude: number;
-					longitude: number;
-					count: number;
-					lastVisit: Date;
-					browsers: string[];
-					devices: string[];
-				}
-			>();
-
-			for (const log of logs) {
-				if (!log.country || log.latitude == null || log.longitude == null) continue;
-				const key = `${log.country}::${log.city || 'unknown'}`;
-				const existing = geoMap.get(key);
-				const logDate = log.timestamp instanceof Date ? log.timestamp : new Date();
-
-				if (existing) {
-					existing.count++;
-					if (logDate > existing.lastVisit) existing.lastVisit = logDate;
-				} else {
-					geoMap.set(key, {
-						country: log.country,
-						city: log.city || null,
-						latitude: log.latitude,
-						longitude: log.longitude,
-						count: 1,
-						lastVisit: logDate,
-						browsers: log.browser ? [log.browser] : [],
-						devices: log.device ? [log.device] : []
-					});
-				}
-			}
-
-			return Array.from(geoMap.entries())
-				.map(([key, data]) => ({
-					id: key,
-					...data,
-					lastVisit: data.lastVisit.toISOString()
-				}))
-				.sort((a, b) => b.count - a.count);
-		} catch {
-			return [];
-		}
-	}
 	/**
 	 * Clean up old visitor logs to keep the database lean.
 	 * Limited to 500 deletions per call to avoid quota spikes.

@@ -11,6 +11,9 @@ export const variables = defineEnvVars({
 	PUBLIC_TRAKTEER_URL: { public: true, schema: (input) => input ?? '' },
 	CRON_SECRET: { schema: (input) => input ?? '' },
 	PUBLIC_IMAGE_CDN_URL: { public: true, schema: (input) => input ?? '' },
+	// Cesium ion token for the Jejak 3D map (buildings + terrain); restrict its
+	// Allowed URLs to the site's domain in Cesium ion. Empty = basic map mode.
+	PUBLIC_CESIUM_ION_TOKEN: { public: true, schema: (input) => input ?? '' },
 	UPLOADS_DIR: { schema: (input) => input ?? '' },
 	SESSION_EXPIRES_DAYS: { schema: (input) => input ?? '' },
 	PUBLIC_VAPID_KEY: { public: true, schema: (input) => input ?? '' },
