@@ -278,10 +278,8 @@
 							onclick={() => globe?.pickCentre()}
 							class="btn-pill-solid min-h-12 px-5 text-[15px]">{m.jejak_pick_centre()}</button
 						>
-						<button
-							type="button"
-							onclick={cancel}
-							class="btn-pill-line min-h-12 px-5 text-[15px]">{m.jejak_cancel()}</button
+						<button type="button" onclick={cancel} class="btn-pill-line min-h-12 px-5 text-[15px]"
+							>{m.jejak_cancel()}</button
 						>
 					</div>
 				{:else}
