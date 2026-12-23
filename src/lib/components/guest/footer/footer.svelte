@@ -43,7 +43,7 @@
 		class="flex flex-wrap items-start justify-between gap-x-8 gap-y-5 rounded-[30px] bg-card px-6 py-6 sm:px-7"
 	>
 		<div class="flex max-w-xl flex-col gap-1.5">
-			<span class="text-lg font-black">mikeu<span class="text-primary">.gis</span></span>
+			<span class="display text-[22px]">mikeu<span class="text-primary">.gis</span></span>
 			<span class="text-sm text-ink-soft">{m.gis_footer_blurb()}</span>
 			<TrakteerSupport
 				variant="link"
@@ -69,14 +69,31 @@
 					href={link.href}
 					target="_blank"
 					rel="noopener noreferrer"
-					class="text-ink-soft underline hover:text-foreground">{link.label}</a
+					class="inline-flex min-h-11 items-center text-ink-soft underline decoration-hairline underline-offset-4 hover:text-foreground hover:decoration-route"
+					>{link.label}</a
 				>
 			{/each}
 			{#each legal as link (link.href)}
-				<a href={localizeHref(link.href)} class="text-ink-soft underline hover:text-foreground"
+				<a
+					href={localizeHref(link.href)}
+					class="inline-flex min-h-11 items-center text-ink-soft underline decoration-hairline underline-offset-4 hover:text-foreground hover:decoration-route"
 					>{link.label}</a
 				>
 			{/each}
 		</nav>
+		<!-- Oversized wordmark sitting on a survey baseline -->
+		<div aria-hidden="true" class="relative w-full basis-full overflow-hidden pt-4">
+			<div
+				class="flex items-center justify-between border-t border-hairline pt-3 font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase"
+			>
+				<span>6.5569° S · 107.4431° E</span>
+				<span>EPSG:4326</span>
+			</div>
+			<p
+				class="display m-0 -mb-[0.18em] text-[clamp(64px,15.5vw,236px)] leading-[0.9] whitespace-nowrap text-foreground/[0.07]"
+			>
+				mikeu<span class="text-primary/30">.gis</span>
+			</p>
+		</div>
 	</div>
 </footer>

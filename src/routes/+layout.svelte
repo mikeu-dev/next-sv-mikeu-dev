@@ -41,7 +41,7 @@
 	let { data, children } = $props();
 
 	const FONT_CSS =
-		'https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Red+Hat+Mono:wght@400;500;600&display=swap';
+		'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Figtree:wght@400..800&family=JetBrains+Mono:wght@400..600&display=swap';
 	const FONT_STYLESHEET = `<link href="${FONT_CSS.replace(/&/g, '&amp;')}" rel="stylesheet" media="print" onload="this.media='all'">`;
 
 	onNavigate((navigation) => {
@@ -188,7 +188,7 @@
 	<link
 		rel="preload"
 		as="style"
-		href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Red+Hat+Mono:wght@400;500;600&display=swap"
+		href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Figtree:wght@400..800&family=JetBrains+Mono:wght@400..600&display=swap"
 	/>
 	<!-- Non-blocking font stylesheet. Raw HTML so the onload swap works before
 	     hydration (a Svelte handler only attaches once the app has hydrated). -->
@@ -196,7 +196,7 @@
 	{@html FONT_STYLESHEET}
 	<noscript>
 		<link
-			href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Red+Hat+Mono:wght@400;500;600&display=swap"
+			href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Figtree:wght@400..800&family=JetBrains+Mono:wght@400..600&display=swap"
 			rel="stylesheet"
 		/>
 	</noscript>
@@ -223,6 +223,7 @@
 
 <div class="flex min-h-dvh flex-col overflow-x-clip">
 	{#if !isAdmin}
+		<div class="route-progress" aria-hidden="true"><div class="route-progress-bar"></div></div>
 		<Navbar resolvedResumeUrls={data.resumeUrls} />
 	{/if}
 	<main

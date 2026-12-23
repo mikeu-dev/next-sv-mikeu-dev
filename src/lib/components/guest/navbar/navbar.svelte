@@ -43,6 +43,38 @@
 		menuOpen = false;
 	});
 
+	// Mobile menu keyboard support: focus the first link on open, close on
+	// Escape (returning focus to the toggle) and when focus leaves the header.
+	let menuToggle = $state<HTMLButtonElement>();
+	let menuEl = $state<HTMLDivElement>();
+	let headerEl = $state<HTMLElement>();
+
+	async function toggleMenu() {
+		menuOpen = !menuOpen;
+		if (menuOpen) {
+			await tick();
+			menuEl?.querySelector<HTMLElement>('a, button')?.focus();
+		}
+	}
+
+	function closeMenu(returnFocus = true) {
+		if (!menuOpen) return;
+		menuOpen = false;
+		if (returnFocus) menuToggle?.focus();
+	}
+
+	function onKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && menuOpen) {
+			e.preventDefault();
+			closeMenu();
+		}
+	}
+
+	function onFocusOut(e: FocusEvent) {
+		const next = e.relatedTarget as Node | null;
+		if (menuOpen && next && headerEl && !headerEl.contains(next)) closeMenu(false);
+	}
+
 	function isActive(href: string) {
 		return href === '/' ? currentPath === '/' : currentPath.startsWith(href);
 	}
@@ -161,7 +193,13 @@
 	{/if}
 {/snippet}
 
-<header class="intro-hide pointer-events-none absolute inset-x-0 top-0 z-40 [--in:500ms]">
+<svelte:window onkeydown={onKeydown} />
+
+<header
+	bind:this={headerEl}
+	onfocusout={onFocusOut}
+	class="intro-hide pointer-events-none absolute inset-x-0 top-0 z-40 [--in:500ms]"
+>
 	<div class="flex items-start gap-2.5 p-3 sm:p-4 {overlay ? 'shard lg:[filter:none]' : 'shard'}">
 		<!-- Logo shard -->
 		<a
@@ -178,7 +216,7 @@
 			class="pointer-events-auto flex h-16 min-w-0 flex-1 items-center gap-1 rounded-[10px_24px_24px_24px] pr-2 pl-4 sm:h-[76px] sm:pr-3.5 sm:pl-[22px] lg:rounded-[12px_0_30px_30px] {surface}"
 		>
 			<span
-				class="mr-3.5 text-[19px] font-black tracking-[-0.01em] whitespace-nowrap sm:text-[21px]"
+				class="display mr-3.5 text-[20px] whitespace-nowrap sm:text-[22px]"
 				>mikeu<span class="text-primary">.gis</span></span
 			>
 			<div class="hidden min-w-0 flex-1 items-center gap-0.5 overflow-hidden lg:flex">
@@ -203,8 +241,9 @@
 					{@render resumeCta(false)}
 				</div>
 				<button
+					bind:this={menuToggle}
 					type="button"
-					onclick={() => (menuOpen = !menuOpen)}
+					onclick={toggleMenu}
 					aria-expanded={menuOpen}
 					aria-controls="mobile-menu"
 					aria-label={menuOpen ? m.gis_nav_menu_close() : m.gis_nav_menu_open()}
@@ -243,6 +282,7 @@
 
 	{#if menuOpen}
 		<div
+			bind:this={menuEl}
 			id="mobile-menu"
 			class="sheet glass pointer-events-auto mx-3 flex flex-col gap-1.5 rounded-[30px] p-3 pb-4 sm:mx-4 lg:hidden"
 		>

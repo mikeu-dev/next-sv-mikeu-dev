@@ -189,7 +189,7 @@
 					<text
 						x={t.x + 14}
 						y={t.y + 30}
-						font-family="Red Hat Mono, monospace"
+						font-family="JetBrains Mono, monospace"
 						font-size="17"
 						fill="#8A7F6C">{t.label}</text
 					>
@@ -229,7 +229,7 @@
 							x="17"
 							y="22"
 							text-anchor="middle"
-							font-family="Nunito, sans-serif"
+							font-family="Figtree, sans-serif"
 							font-size="15"
 							font-weight="900"
 							fill="#fff">{p.l}</text

@@ -3,6 +3,7 @@
 	import { getLocale, localizeHref } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { onMount } from 'svelte';
+	import { fade } from 'svelte/transition';
 	import SectionHead from '../../map/section-head.svelte';
 	import { toMapProjects } from '../../map/project-geo.js';
 
@@ -208,6 +209,32 @@
 								</div>
 							{/each}
 						</div>
+						{#if active.project.thumbnailUrl}
+							<!-- Callout: the active layer's screenshot, framed like a map inset -->
+							{#key active.code}
+								<figure
+									in:fade={{ duration: 280, delay: 380 }}
+									out:fade={{ duration: 160 }}
+									class="glass absolute bottom-3 left-3 m-0 hidden w-[clamp(180px,34%,320px)] flex-col gap-1.5 rounded-[18px_8px_18px_8px] p-1.5 sm:flex"
+								>
+									<img
+										src={active.project.thumbnailUrl}
+										alt=""
+										loading="lazy"
+										decoding="async"
+										width="320"
+										height="180"
+										class="block aspect-video w-full rounded-[13px_5px_13px_5px] object-cover"
+									/>
+									<figcaption
+										class="flex items-center justify-between gap-2 px-1.5 pb-0.5 font-mono text-[11px] text-ink-soft"
+									>
+										<span class="truncate">{active.title}</span>
+										<span class="flex-none text-primary">{active.code}</span>
+									</figcaption>
+								</figure>
+							{/key}
+						{/if}
 						<div
 							class="glass absolute right-3 bottom-3 rounded-leaf-xs px-3 py-1.5 font-mono text-xs text-ink-soft"
 						>
@@ -219,7 +246,7 @@
 							<p class="m-0 font-mono text-[13px] font-semibold text-primary">
 								{active.code}{active.category ? ` · ${active.category}` : ''}
 							</p>
-							<h3 class="m-0 text-[28px] font-black tracking-[-0.02em]">{active.title}</h3>
+							<h3 class="display m-0 text-[clamp(28px,3vw,40px)] leading-[1.05]">{active.title}</h3>
 							<p class="m-0 line-clamp-5 text-[17px] leading-relaxed text-ink-soft">
 								{active.description}
 							</p>
@@ -238,12 +265,15 @@
 									<b class="text-foreground">{dateFmt.format(active.date)}</b>
 								</p>
 							{/if}
-							<a
-								href={active.href}
-								class="flex min-h-11 items-center gap-2 text-base font-extrabold text-primary no-underline hover:text-foreground"
-							>
+							<a href={active.href} class="group btn-pill-solid self-start text-base">
 								{m.gis_work_detail()}
-								<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+								<svg
+									width="18"
+									height="18"
+									viewBox="0 0 18 18"
+									aria-hidden="true"
+									class="transition-transform group-hover:translate-x-1"
+								>
 									<path
 										d="M4 9h10M10 5l4 4-4 4"
 										fill="none"
