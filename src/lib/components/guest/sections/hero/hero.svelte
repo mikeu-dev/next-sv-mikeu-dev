@@ -3,6 +3,7 @@
 	import { localizeHref } from '#lib/paraglide/runtime.js';
 	import { PUBLIC_CONTACT_EMAIL } from '$app/env/public';
 	import HeroMap, { type LayerKey } from './hero-map.svelte';
+	import scene from './hero-scene.json';
 	import { onMount } from 'svelte';
 	import { H, heroLayout, introPills } from './hero-shapes.js';
 
@@ -52,7 +53,13 @@
 	// it morphs pills → shards and staggers the content in.
 	const INTRO_MIN_MS = 2400;
 	const INTRO_MAX_MS = 6000;
-	const MAP_IMAGES = [1, 2, 3, 4].map((n) => `/images/map/hero-buildings-${n}.svg`);
+	const MAP_IMAGES = [
+		`/images/map/hero-shadows.svg?v=${scene.v}`,
+		`/images/map/hero-buildings-1.svg?v=${scene.v}`,
+		`/images/map/hero-buildings-2.svg?v=${scene.v}`,
+		`/images/map/hero-buildings-3.svg?v=${scene.v}`,
+		`/images/map/hero-buildings-4.svg?v=${scene.v}`
+	];
 	let introProgress = $state(0);
 	let introLoaded = $state(false);
 	let introEase = $derived(1 - (1 - introProgress) ** 2);
@@ -134,7 +141,8 @@
 
 	// --- Map controls --------------------------------------------------------
 	let zoom = $state(16);
-	let bearing = $state(20);
+	let bearing = $state(scene.camera.bearing);
+	const PITCH = `${scene.camera.pitch}°`;
 	let artScale = $derived(1 + (zoom - 16) * 0.12);
 
 	// --- Cursor readout ------------------------------------------------------
@@ -535,7 +543,7 @@
 					? 'opacity:1;transform:none;filter:blur(0);transition-delay:.42s'
 					: 'opacity:0;transform:translateY(16px) scale(.94);filter:blur(8px)'}
 			>
-				{#each [['PITCH', '53°'], ['BEARING', `${bearing}°`], ['ZOOM', String(zoom)]] as [k, v], i (k)}
+				{#each [['PITCH', PITCH], ['BEARING', `${bearing}°`], ['ZOOM', String(zoom)]] as [k, v], i (k)}
 					<div class="bg-white/70 px-2.5 py-2 dark:bg-white/10 {leafSm(i)}">
 						<dt class="text-[10px] text-muted-foreground">{k}</dt>
 						<dd class="m-0 mt-0.5 font-sans text-[15px] font-black">{v}</dd>
@@ -729,10 +737,11 @@
 </section>
 
 <!-- ================= Phone / tablet: map, then a profile card ================= -->
-<section aria-label={m.gis_hero_label()} class="relative pt-[88px] lg:hidden">
-	<div class="relative h-[440px] overflow-hidden">
+<!-- The map runs up behind the floating header, so no empty band shows above it. -->
+<section aria-label={m.gis_hero_label()} class="relative lg:hidden">
+	<div class="relative h-[528px] overflow-hidden">
 		<HeroMap {layers} fit="object-[72%_50%]" focusX={72} rise={false} />
-		<div class="absolute top-3 right-3 left-3 flex justify-between gap-2">
+		<div class="absolute top-[100px] right-3 left-3 flex justify-between gap-2">
 			<div class="glass flex gap-1 rounded-leaf p-1">
 				{#each LAYER_DEFS.slice(0, 2) as l, i (l.key)}
 					{@const on = layers[l.key]}
