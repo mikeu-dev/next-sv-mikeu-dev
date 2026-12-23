@@ -51,6 +51,7 @@
 	const { tiles, buffer, pins, polyVerts, polyScale } = scene;
 	const { route: ROUTE, poly: POLY, routeScale: rs } = scene;
 	const BUILDINGS = [1, 2, 3, 4];
+	const crop = $derived(`left: ${focusX}%; transform: translateX(-${focusX}%)`);
 </script>
 
 <div
@@ -59,10 +60,7 @@
 	style="transform: scale({artScale}); transform-origin: 62% 55%"
 >
 	<!-- Cover-crop like object-fit: cover, focused at focusX%. -->
-	<div
-		class="map-art absolute inset-y-0 aspect-[1440/900] h-full min-w-full"
-		style="left: {focusX}%; transform: translateX(-{focusX}%)"
-	>
+	<div class="map-art absolute inset-y-0 aspect-[1440/900] h-full min-w-full" style={crop}>
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- static asset from the repo -->
 		{@html basemap}
 	</div>
@@ -75,103 +73,102 @@
 			class="map-art {rise ? 'map-shade' : ''} absolute inset-0 block size-full object-cover {fit}"
 		/>
 	{/if}
-	<svg
-		viewBox="0 0 1440 900"
-		preserveAspectRatio="xMidYMid slice"
-		class="map-art absolute inset-0 block size-full"
-	>
-		{#if layers.buffer}
-			{#each [0, 1, 2] as i (i)}
+	<!-- The overlays share the basemap's crop, so they stay on it on phones too. -->
+	<div class="map-art absolute inset-y-0 aspect-[1440/900] h-full min-w-full" style={crop}>
+		<svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" class="block size-full">
+			{#if layers.buffer}
+				{#each [0, 1, 2] as i (i)}
+					<path
+						class="map-buf"
+						style="animation-delay: {i}s"
+						d={buffer.outer}
+						fill="var(--primary)"
+						fill-opacity=".10"
+						stroke="var(--primary)"
+						stroke-width="2"
+					/>
+				{/each}
 				<path
-					class="map-buf"
-					style="animation-delay: {i}s"
-					d={buffer.outer}
-					fill="var(--primary)"
-					fill-opacity=".10"
+					d={buffer.inner}
+					fill="none"
 					stroke="var(--primary)"
 					stroke-width="2"
+					stroke-dasharray="7 6"
 				/>
-			{/each}
-			<path
-				d={buffer.inner}
-				fill="none"
-				stroke="var(--primary)"
-				stroke-width="2"
-				stroke-dasharray="7 6"
-			/>
-			<path d={buffer.ring} fill="var(--primary)" stroke="#fff" stroke-width="3.5" />
-		{/if}
-		{#if layers.route}
-			<path
-				d={ROUTE}
-				fill="none"
-				stroke="#fff"
-				stroke-width={22 * rs}
-				stroke-linejoin="round"
-				stroke-linecap="round"
-			/>
-			<path
-				d={ROUTE}
-				fill="none"
-				stroke="var(--route)"
-				stroke-width={12 * rs}
-				stroke-linejoin="round"
-				stroke-linecap="round"
-			/>
-			<path
-				class="map-flow-dots"
-				d={ROUTE}
-				fill="none"
-				stroke="#fff"
-				stroke-width={4 * rs}
-				stroke-linecap="round"
-			/>
-			<circle
-				class="hero-car"
-				r={15 * rs}
-				fill="#D9733A"
-				stroke="#fff"
-				stroke-width={5 * rs}
-				style="offset-path: path('{ROUTE}')"
-			/>
-		{/if}
-		{#if layers.poly}
-			<path class="hero-pfill" d={POLY} fill="var(--primary)" fill-opacity=".18" />
-			<path
-				class="hero-pline"
-				pathLength="1"
-				d={POLY}
-				fill="none"
-				stroke="var(--primary)"
-				stroke-width={5 * polyScale}
-				stroke-linejoin="round"
-			/>
-			{#each polyVerts as [cx, cy], i (i)}
+				<path d={buffer.ring} fill="var(--primary)" stroke="#fff" stroke-width="3.5" />
+			{/if}
+			{#if layers.route}
+				<path
+					d={ROUTE}
+					fill="none"
+					stroke="#fff"
+					stroke-width={22 * rs}
+					stroke-linejoin="round"
+					stroke-linecap="round"
+				/>
+				<path
+					d={ROUTE}
+					fill="none"
+					stroke="var(--route)"
+					stroke-width={12 * rs}
+					stroke-linejoin="round"
+					stroke-linecap="round"
+				/>
+				<path
+					class="map-flow-dots"
+					d={ROUTE}
+					fill="none"
+					stroke="#fff"
+					stroke-width={4 * rs}
+					stroke-linecap="round"
+				/>
 				<circle
-					class="hero-vtx"
-					style="animation-delay: {i * 0.5}s"
-					{cx}
-					{cy}
-					r={11 * polyScale}
-					fill="#fff"
+					class="hero-car"
+					r={15 * rs}
+					fill="#D9733A"
+					stroke="#fff"
+					stroke-width={5 * rs}
+					style="offset-path: path('{ROUTE}')"
+				/>
+			{/if}
+			{#if layers.poly}
+				<path class="hero-pfill" d={POLY} fill="var(--primary)" fill-opacity=".18" />
+				<path
+					class="hero-pline"
+					pathLength="1"
+					d={POLY}
+					fill="none"
 					stroke="var(--primary)"
 					stroke-width={5 * polyScale}
+					stroke-linejoin="round"
 				/>
+				{#each polyVerts as [cx, cy], i (i)}
+					<circle
+						class="hero-vtx"
+						style="animation-delay: {i * 0.5}s"
+						{cx}
+						{cy}
+						r={11 * polyScale}
+						fill="#fff"
+						stroke="var(--primary)"
+						stroke-width={5 * polyScale}
+					/>
+				{/each}
+			{/if}
+			{#each tiles as t (t.label)}
+				<g class="hero-tile" style="animation-delay: {t.delay}s">
+					<path d={t.d} fill="#F2EFE9" />
+					<path d={t.inner} fill="none" stroke="#B9B0A0" stroke-dasharray="6 6" />
+					<text
+						transform="matrix({t.m})"
+						font-family="JetBrains Mono, monospace"
+						font-size="17"
+						fill="#8A7F6C">{t.label}</text
+					>
+				</g>
 			{/each}
-		{/if}
-		{#each tiles as t (t.label)}
-			<g class="hero-tile" style="animation-delay: {t.delay}s">
-				<path d={t.d} fill="#F2EFE9" />
-				<path d={t.inner} fill="none" stroke="#B9B0A0" stroke-dasharray="6 6" />
-				<text
-					transform="matrix({t.m})"
-					font-family="JetBrains Mono, monospace"
-					font-size="17"
-					fill="#8A7F6C">{t.label}</text
-				>
-			</g>
-		{/each}
-	</svg>
+		</svg>
+	</div>
 	{#if layers.buildings}
 		{#each BUILDINGS as n (n)}
 			<img
@@ -188,35 +185,33 @@
 	<!-- Golden-hour air over the buildings: sun glow, far haze, vignette. -->
 	<div class="hero-air absolute inset-0"></div>
 	{#if layers.route}
-		<svg
-			viewBox="0 0 1440 900"
-			preserveAspectRatio="xMidYMid slice"
-			class="absolute inset-0 block size-full"
-		>
-			{#each pins as p, i (p.l)}
-				<g
-					transform="translate({p.at[0] - 17} {p.at[1] - 45})"
-					fill={i ? 'var(--primary)' : 'var(--route)'}
-				>
-					<g class="map-drop" style="animation-delay: 2.4s">
-						<path
-							d="M17 1C8.2 1 1 7.9 1 16.6 1 28.2 17 45 17 45s16-16.8 16-28.4C33 7.9 25.8 1 17 1z"
-							stroke="#fff"
-							stroke-width="2.5"
-						/>
-						<text
-							x="17"
-							y="22"
-							text-anchor="middle"
-							font-family="Figtree, sans-serif"
-							font-size="15"
-							font-weight="900"
-							fill="#fff">{p.l}</text
-						>
+		<div class="absolute inset-y-0 aspect-[1440/900] h-full min-w-full" style={crop}>
+			<svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" class="block size-full">
+				{#each pins as p, i (p.l)}
+					<g
+						transform="translate({p.at[0] - 17} {p.at[1] - 45})"
+						fill={i ? 'var(--primary)' : 'var(--route)'}
+					>
+						<g class="map-drop" style="animation-delay: 2.4s">
+							<path
+								d="M17 1C8.2 1 1 7.9 1 16.6 1 28.2 17 45 17 45s16-16.8 16-28.4C33 7.9 25.8 1 17 1z"
+								stroke="#fff"
+								stroke-width="2.5"
+							/>
+							<text
+								x="17"
+								y="22"
+								text-anchor="middle"
+								font-family="Figtree, sans-serif"
+								font-size="15"
+								font-weight="900"
+								fill="#fff">{p.l}</text
+							>
+						</g>
 					</g>
-				</g>
-			{/each}
-		</svg>
+				{/each}
+			</svg>
+		</div>
 	{/if}
 </div>
 
