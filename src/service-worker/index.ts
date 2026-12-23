@@ -47,8 +47,10 @@ self.addEventListener('fetch', (event: FetchEvent) => {
 	async function respond() {
 		const cache = await caches.open(CACHE);
 
-		// `build`/`files` can always be served from the cache
-		if (ASSETS.includes(url.pathname)) {
+		// `build`/`files` can always be served from the cache. A file asked for with
+		// a query (like `?v=` after a redraw) goes to the network: the cache is keyed
+		// by path alone, so an older worker would otherwise serve the old picture.
+		if (ASSETS.includes(url.pathname) && !url.search) {
 			const response = await cache.match(url.pathname);
 			if (response) return response;
 		}
