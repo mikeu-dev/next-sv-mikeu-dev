@@ -419,7 +419,7 @@ def ground_label(x, y, text, size, fill, extra=''):
 	)
 
 
-ground.append(ground_label(1114, 1418, 'Taman Kota', 13, '#4D7A40'))
+# Taman Kota is named by the polygon layer's label in the hero, not here.
 # River label follows the projected centre line
 river_screen = [proj((x, y, 0)) for x, y in RIVER]
 river_screen = [p for p in river_screen if p]
