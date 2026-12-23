@@ -16,6 +16,49 @@
 		buffer: true,
 		poly: true
 	});
+	// --- Phone map pan ---------------------------------------------------------
+	// On phones the map is wider than the screen. A sideways drag pans it, held
+	// between its left and right edges; an up-and-down swipe still scrolls the page.
+	let panX = $state(72); // % like object-position x: 0 = left edge, 100 = right edge
+	let panned = $state(false);
+	let boxW = $state(0);
+	let artW = $state(0);
+	let drag: { id: number; x: number; f: number; t: number; v: number } | null = null;
+	let glide = 0;
+	const clampPan = (f: number) => Math.min(100, Math.max(0, f));
+	const panRange = () => artW - boxW;
+	function panStart(e: PointerEvent) {
+		// The layer buttons sit on the map; a press there stays a press.
+		if (panRange() <= 0 || !e.isPrimary || (e.target as Element).closest('button')) return;
+		cancelAnimationFrame(glide);
+		drag = { id: e.pointerId, x: e.clientX, f: panX, t: e.timeStamp, v: 0 };
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+	}
+	function panMove(e: PointerEvent) {
+		if (!drag || e.pointerId !== drag.id) return;
+		const f = clampPan(drag.f - ((e.clientX - drag.x) / panRange()) * 100);
+		const dt = Math.max(1, e.timeStamp - drag.t);
+		drag.v = (f - panX) / dt;
+		drag.t = e.timeStamp;
+		if (f !== panX) panned = true;
+		panX = f;
+	}
+	function panEnd(e: PointerEvent) {
+		if (!drag || e.pointerId !== drag.id) return;
+		let v = drag.v * 16; // % per frame
+		drag = null;
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		// A short glide after a flick, slowing down and stopping at the edges.
+		const step = () => {
+			v *= 0.92;
+			const f = clampPan(panX + v);
+			if (Math.abs(v) < 0.02 || f === panX) return;
+			panX = f;
+			glide = requestAnimationFrame(step);
+		};
+		glide = requestAnimationFrame(step);
+	}
+
 	const LAYER_DEFS: { key: LayerKey; label: () => string; icon: string }[] = [
 		{
 			key: 'buildings',
@@ -739,9 +782,24 @@
 <!-- ================= Phone / tablet: map, then a profile card ================= -->
 <!-- The map runs up behind the floating header, so no empty band shows above it. -->
 <section aria-label={m.gis_hero_label()} class="relative lg:hidden">
-	<div class="relative h-[528px] overflow-hidden">
-		<HeroMap {layers} fit="object-[72%_50%]" focusX={72} rise={false} />
-		<div class="absolute top-[100px] right-3 left-3 flex justify-between gap-2">
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class="hero-pan relative h-[528px] overflow-hidden"
+		bind:clientWidth={boxW}
+		onpointerdown={panStart}
+		onpointermove={panMove}
+		onpointerup={panEnd}
+		onpointercancel={panEnd}
+	>
+		<!-- The whole map at its own aspect ratio, so every layer pans together. -->
+		<div
+			class="absolute inset-y-0 aspect-[1440/900] h-full min-w-full"
+			style="left: {panX}%; transform: translateX(-{panX}%)"
+			bind:clientWidth={artW}
+		>
+			<HeroMap {layers} rise={false} />
+		</div>
+		<div class="absolute top-[100px] right-3 left-3 flex items-start justify-between gap-2">
 			<div class="glass flex gap-1 rounded-leaf p-1">
 				{#each LAYER_DEFS.slice(0, 2) as l, i (l.key)}
 					{@const on = layers[l.key]}
@@ -757,6 +815,16 @@
 					</button>
 				{/each}
 			</div>
+			<p
+				aria-hidden="true"
+				class="glass pointer-events-none m-0 flex min-h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-extrabold text-foreground transition-opacity duration-500"
+				style="opacity: {panned ? 0 : 1}"
+			>
+				<svg viewBox="0 0 20 20" class="size-4" fill="none" stroke="currentColor" stroke-width="2">
+					<path d="M6 6l-4 4 4 4M14 6l4 4-4 4M2 10h16" stroke-linecap="round" />
+				</svg>
+				{m.gis_hero_drag()}
+			</p>
 		</div>
 	</div>
 	<div class="shard relative mx-3 -mt-16 flex flex-col sm:mx-4">
@@ -831,6 +899,15 @@
 			max-width 0.7s cubic-bezier(0.65, 0, 0.25, 1),
 			margin 0.7s cubic-bezier(0.65, 0, 0.25, 1),
 			filter 0.4s ease;
+	}
+	/* Sideways drags pan the phone map; vertical swipes still scroll the page. */
+	.hero-pan {
+		cursor: grab;
+		touch-action: pan-y;
+		user-select: none;
+	}
+	.hero-pan:active {
+		cursor: grabbing;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.mm,
