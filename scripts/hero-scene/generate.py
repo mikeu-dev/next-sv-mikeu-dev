@@ -876,7 +876,15 @@ for col in range(8):
 			'delay': round(0.1 + d * 0.16, 2)
 		})
 
+import hashlib
+
+_h = hashlib.sha1()
+for name in ['hero-shadows.svg'] + [f'hero-buildings-{n}.svg' for n in range(1, 5)]:
+	_h.update((ROOT / 'static/images/map' / name).read_bytes())
+
 scene = {
+	# cache-buster for the static layers, which keep their file names
+	'v': _h.hexdigest()[:8],
 	'camera': {'pitch': round(math.degrees(PITCH)), 'bearing': BEARING, 'fov': round(math.degrees(HFOV))},
 	'route': screen_path(ROUTE),
 	'routeScale': round(scale_at(1000, 1550), 2),

@@ -54,8 +54,11 @@
 	const INTRO_MIN_MS = 2400;
 	const INTRO_MAX_MS = 6000;
 	const MAP_IMAGES = [
-		'/images/map/hero-shadows.svg',
-		...[1, 2, 3, 4].map((n) => `/images/map/hero-buildings-${n}.svg`)
+		`/images/map/hero-shadows.svg?v=${scene.v}`,
+		`/images/map/hero-buildings-1.svg?v=${scene.v}`,
+		`/images/map/hero-buildings-2.svg?v=${scene.v}`,
+		`/images/map/hero-buildings-3.svg?v=${scene.v}`,
+		`/images/map/hero-buildings-4.svg?v=${scene.v}`
 	];
 	let introProgress = $state(0);
 	let introLoaded = $state(false);

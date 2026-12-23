@@ -68,7 +68,7 @@
 	</div>
 	{#if layers.buildings}
 		<img
-			src="/images/map/hero-shadows.svg"
+			src="/images/map/hero-shadows.svg?v={scene.v}"
 			alt=""
 			loading={rise ? 'lazy' : 'eager'}
 			decoding="async"
@@ -175,7 +175,7 @@
 	{#if layers.buildings}
 		{#each BUILDINGS as n (n)}
 			<img
-				src="/images/map/hero-buildings-{n}.svg"
+				src="/images/map/hero-buildings-{n}.svg?v={scene.v}"
 				alt=""
 				loading={rise ? 'lazy' : 'eager'}
 				decoding="async"
