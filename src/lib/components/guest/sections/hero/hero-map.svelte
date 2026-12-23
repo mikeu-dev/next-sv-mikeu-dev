@@ -5,6 +5,8 @@
 <script lang="ts">
 	import basemapSvg from '#lib/assets/scenes/hero-basemap.svg?raw';
 	import scene from './hero-scene.json';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	/**
 	 * The home hero's city, seen from high between the towers at golden hour:
@@ -48,7 +50,7 @@
 	// Everything below is pre-projected through the hero's camera by
 	// scripts/hero-scene/generate.py, which also draws the basemap, the cast
 	// shadows and the four building layers. Re-run it after changing the scene.
-	const { tiles, buffer, pins, polyVerts, polyScale } = scene;
+	const { tiles, buffer, pins, park, polyScale } = scene;
 	const { route: ROUTE, poly: POLY, routeScale: rs } = scene;
 	const { traffic, river } = scene;
 	const bk = river.boatScale;
@@ -82,6 +84,22 @@
 			]
 		}
 	];
+	// Labels say what the two analysis layers mean. Monospace, so the chip's
+	// width follows from the character count.
+	const chip = (x: number, y: number, text: string, delay: number) => ({
+		x,
+		y,
+		text,
+		delay,
+		w: text.length * 6.9 + 18
+	});
+	const [parkX, parkY] = park.at;
+	const [pierX, pierY] = buffer.centre;
+	const parkLabel = $derived(m.gis_hero_park({ ha: park.ha.toLocaleString(getLocale()) }));
+	const labels = $derived([
+		...(layers.poly ? [chip(parkX, parkY, parkLabel, 3.2)] : []),
+		...(layers.buffer ? [chip(pierX, pierY - 6, m.gis_hero_pier(), 3.6)] : [])
+	]);
 	const crop = $derived(`left: ${focusX}%; transform: translateX(-${focusX}%)`);
 </script>
 
@@ -167,25 +185,25 @@
 				/>
 			{/each}
 			{#if layers.buffer}
-				{#each [0, 1, 2] as i (i)}
+				<!-- 100 m and 200 m on foot from the pier -->
+				<g class="hero-reach">
 					<path
-						class="map-buf"
-						style="animation-delay: {i}s"
 						d={buffer.outer}
 						fill="var(--primary)"
-						fill-opacity=".10"
+						fill-opacity=".08"
 						stroke="var(--primary)"
 						stroke-width="2"
 					/>
-				{/each}
-				<path
-					d={buffer.inner}
-					fill="none"
-					stroke="var(--primary)"
-					stroke-width="2"
-					stroke-dasharray="7 6"
-				/>
-				<path d={buffer.ring} fill="var(--primary)" stroke="#fff" stroke-width="3.5" />
+					<path
+						d={buffer.inner}
+						fill="var(--primary)"
+						fill-opacity=".08"
+						stroke="var(--primary)"
+						stroke-width="1.5"
+						stroke-dasharray="7 6"
+					/>
+				</g>
+				<path d={buffer.pier} fill="#9C7A55" stroke="#fff" stroke-width="1.2" />
 			{/if}
 			{#if layers.route}
 				<path
@@ -222,28 +240,17 @@
 				/>
 			{/if}
 			{#if layers.poly}
-				<path class="hero-pfill" d={POLY} fill="var(--primary)" fill-opacity=".18" />
+				<!-- Taman Kota's boundary, traced once -->
+				<path class="hero-pfill" d={POLY} fill="var(--primary)" fill-opacity=".14" />
 				<path
 					class="hero-pline"
 					pathLength="1"
 					d={POLY}
 					fill="none"
 					stroke="var(--primary)"
-					stroke-width={5 * polyScale}
+					stroke-width={3.5 * polyScale}
 					stroke-linejoin="round"
 				/>
-				{#each polyVerts as [cx, cy], i (i)}
-					<circle
-						class="hero-vtx"
-						style="animation-delay: {i * 0.5}s"
-						{cx}
-						{cy}
-						r={11 * polyScale}
-						fill="#fff"
-						stroke="var(--primary)"
-						stroke-width={5 * polyScale}
-					/>
-				{/each}
 			{/if}
 			{#each tiles as t (t.label)}
 				<g class="hero-tile" style="animation-delay: {t.delay}s">
@@ -316,6 +323,30 @@
 	{#if layers.route}
 		<div class="absolute inset-y-0 aspect-[1440/900] h-full min-w-full" style={crop}>
 			<svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" class="block size-full">
+				{#each labels as t (t.text)}
+					<g class="map-drop" style="animation-delay: {t.delay}s">
+						<g transform="translate({t.x} {t.y})">
+							<rect
+								x={-t.w / 2}
+								y="-24"
+								width={t.w}
+								height="22"
+								rx="7"
+								fill="var(--card)"
+								fill-opacity=".92"
+								stroke="var(--border)"
+							/>
+							<text
+								y="-9"
+								text-anchor="middle"
+								font-family="JetBrains Mono, monospace"
+								font-size="11.5"
+								fill="var(--foreground)">{t.text}</text
+							>
+							<circle r="3" fill="var(--primary)" stroke="#fff" stroke-width="1.5" />
+						</g>
+					</g>
+				{/each}
 				{#each pins as p, i (p.l)}
 					<g
 						transform="translate({p.at[0] - 17} {p.at[1] - 45})"
@@ -452,15 +483,15 @@
 	.hero-pline {
 		stroke-dasharray: 1;
 		stroke-dashoffset: 1;
-		animation: pline 7s ease infinite;
+		animation: pline 2.4s ease-out 1.6s forwards;
 	}
 	.hero-pfill {
-		animation: pfill 7s ease infinite;
+		animation: pfill 1s ease 3.6s both;
 	}
-	.hero-vtx {
+	.hero-reach {
 		transform-box: fill-box;
 		transform-origin: center;
-		animation: vtx 7s ease infinite both;
+		animation: reach 1.4s cubic-bezier(0.2, 0.8, 0.3, 1) 2s both;
 	}
 	@keyframes tileout {
 		0%,
@@ -481,43 +512,19 @@
 		}
 	}
 	@keyframes pline {
-		0% {
-			stroke-dashoffset: 1;
-			opacity: 1;
-		}
-		40%,
-		88% {
+		to {
 			stroke-dashoffset: 0;
-			opacity: 1;
-		}
-		100% {
-			stroke-dashoffset: 0;
-			opacity: 0;
 		}
 	}
 	@keyframes pfill {
-		0%,
-		40% {
-			opacity: 0;
-		}
-		52%,
-		88% {
-			opacity: 1;
-		}
-		100% {
+		from {
 			opacity: 0;
 		}
 	}
-	@keyframes vtx {
-		0% {
-			transform: scale(0);
-		}
-		6%,
-		88% {
-			transform: scale(1);
-		}
-		100% {
-			transform: scale(0);
+	@keyframes reach {
+		from {
+			transform: scale(0.2);
+			opacity: 0;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
@@ -541,7 +548,7 @@
 		.hero-car,
 		.hero-pline,
 		.hero-pfill,
-		.hero-vtx {
+		.hero-reach {
 			animation: none;
 		}
 		.hero-car {

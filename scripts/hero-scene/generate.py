@@ -482,7 +482,19 @@ def near_polyline(x, y, pts, r):
 
 
 ROUTE = [(723, 1459), (999, 1459), (999, 1652), (1299, 1652)]
-POLY = [(1025, 1335), (1183, 1340), (1202, 1462), (1041, 1465)]
+# The polygon layer outlines Taman Kota, the park the plan already labels.
+def _inside(x, y, poly):
+	inside, j = False, len(poly) - 1
+	for i in range(len(poly)):
+		(xi, yi), (xj, yj) = poly[i], poly[j]
+		if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi + 1e-9) + xi:
+			inside = not inside
+		j = i
+	return inside
+
+
+POLY = next(p for p in PARKS if _inside(1114, 1418, p))
+POLY_HA = abs(sum(POLY[i][0] * POLY[i - 1][1] - POLY[i - 1][0] * POLY[i][1] for i in range(len(POLY)))) / 2 / 10000
 def unproject(sx, sy):
 	"""Ground point (z = 0) under a screen pixel."""
 	cx, cy = (sx - CX) / F, -(sy - CY) / F
@@ -493,8 +505,16 @@ def unproject(sx, sy):
 
 # The buffer sits on a plaza in the upper middle of the frame, where the
 # desktop hero leaves the map uncovered (the old one hid under the layer panel).
+# The buffer is the 200 m reach around a pier on the river, near the top
+# middle of the frame.
 _bx, _by = unproject(720, 235)
-BUFFER = (round(_bx), round(_by), 190)
+_pi = min(range(len(RIVER)), key=lambda i: math.dist(RIVER[i], (_bx, _by)))
+PIER = RIVER[_pi]
+_t = (RIVER[_pi + 1][0] - RIVER[_pi - 1][0], RIVER[_pi + 1][1] - RIVER[_pi - 1][1])
+_tl = math.hypot(*_t)
+PIER_T = (_t[0] / _tl, _t[1] / _tl)
+PIER_N = (-PIER_T[1], PIER_T[0])
+BUFFER = (round(PIER[0]), round(PIER[1]), 200)
 
 
 def blocked(x0, y0, x1, y1):
@@ -611,10 +631,10 @@ def _samples():
 
 	add_line(ROUTE)
 	add_line(POLY + POLY[:1])
-	cx_, cy_ = sum(p[0] for p in POLY) / 4, sum(p[1] for p in POLY) / 4
+	cx_, cy_ = sum(p[0] for p in POLY) / len(POLY), sum(p[1] for p in POLY) / len(POLY)
 	pts.append((cx_, cy_))
-	add_line(ring(BUFFER[0], BUFFER[1], 190, 40) + [ring(BUFFER[0], BUFFER[1], 190, 40)[0]], 12)
-	add_line(ring(BUFFER[0], BUFFER[1], 70, 24) + [ring(BUFFER[0], BUFFER[1], 70, 24)[0]], 12)
+	add_line(ring(BUFFER[0], BUFFER[1], 200, 40) + [ring(BUFFER[0], BUFFER[1], 200, 40)[0]], 12)
+	add_line(ring(BUFFER[0], BUFFER[1], 100, 24) + [ring(BUFFER[0], BUFFER[1], 100, 24)[0]], 12)
 	out = []
 	for x, y in pts:
 		sp = proj((x, y, 0))
@@ -1007,13 +1027,20 @@ scene = {
 	'route': screen_path(ROUTE),
 	'routeScale': round(scale_at(1000, 1550), 2),
 	'poly': screen_path(POLY, True),
-	'polyVerts': [[round(c, 1) for c in proj((x, y, 0))] for x, y in POLY],
+	'park': {
+		'at': [round(c, 1) for c in proj((sum(p[0] for p in POLY) / len(POLY), sum(p[1] for p in POLY) / len(POLY), 0))],
+		'ha': round(POLY_HA, 1)
+	},
 	'polyScale': round(scale_at(1110, 1400), 2),
 	'buffer': {
-		'outer': screen_path(ring(BUFFER[0], BUFFER[1], 190), True),
-		'inner': screen_path(ring(BUFFER[0], BUFFER[1], 70), True),
+		'outer': screen_path(ring(BUFFER[0], BUFFER[1], 200), True),
+		'inner': screen_path(ring(BUFFER[0], BUFFER[1], 100), True),
 		'centre': [round(c, 1) for c in proj((BUFFER[0], BUFFER[1], 0))],
-		'ring': screen_path(ring(BUFFER[0], BUFFER[1], 12, 24), True),
+		# a small pier reaching from the bank into the water
+		'pier': screen_path([
+			(PIER[0] + PIER_N[0] * k + PIER_T[0] * w, PIER[1] + PIER_N[1] * k + PIER_T[1] * w)
+			for k, w in ((-34, -4), (-34, 4), (6, 4), (6, -4))
+		], True),
 		'scale': round(scale_at(BUFFER[0], BUFFER[1]), 2)
 	},
 	'pins': [
