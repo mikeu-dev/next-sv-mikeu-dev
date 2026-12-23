@@ -8,52 +8,64 @@
 	--radius: 0.625rem;
 	/* "Cloud shard" map theme — neutral stone ground, frosted panels, navy
 	   accent and burnt-orange highlights. Shared by the guest site and admin. */
-	--background: #d9d7d2;
-	--foreground: #25272b;
-	--card: #f1f0ed;
-	--card-foreground: #25272b;
-	--popover: #f1f0ed;
-	--popover-foreground: #25272b;
-	--primary: #3e5c8a;
+	--background: #e9e6df;
+	--foreground: #1b1d21;
+	--card: #f7f6f2;
+	--card-foreground: #1b1d21;
+	--popover: #f7f6f2;
+	--popover-foreground: #1b1d21;
+	--primary: #2b4c80;
 	--primary-foreground: #ffffff;
-	--secondary: #e4e2dd;
-	--secondary-foreground: #25272b;
-	--muted: #e4e2dd;
-	--muted-foreground: #5b5e65;
-	--accent: #dce1e8;
-	--accent-foreground: #3e5c8a;
+	--secondary: #e1ded6;
+	--secondary-foreground: #1b1d21;
+	--muted: #e1ded6;
+	--muted-foreground: #565a62;
+	--accent: #dae2ee;
+	--accent-foreground: #2b4c80;
 	--destructive: #a44d1e;
-	--border: #cfccc5;
-	--input: #b7b4ad;
-	--ring: #3e5c8a;
-	--chart-1: #3e5c8a;
-	--chart-2: #d9733a;
+	--border: #d3cfc6;
+	--input: #b3afa6;
+	--ring: #2b4c80;
+	--chart-1: #2b4c80;
+	--chart-2: #e0662b;
 	--chart-3: #2f7a52;
 	--chart-4: #7a7d84;
-	--chart-5: #25272b;
-	--sidebar: #f1f0ed;
-	--sidebar-foreground: #25272b;
-	--sidebar-primary: #3e5c8a;
+	--chart-5: #1b1d21;
+	--sidebar: #f7f6f2;
+	--sidebar-foreground: #1b1d21;
+	--sidebar-primary: #2b4c80;
 	--sidebar-primary-foreground: #ffffff;
-	--sidebar-accent: #dce1e8;
-	--sidebar-accent-foreground: #3e5c8a;
-	--sidebar-border: #cfccc5;
-	--sidebar-ring: #3e5c8a;
+	--sidebar-accent: #dae2ee;
+	--sidebar-accent-foreground: #2b4c80;
+	--sidebar-border: #d3cfc6;
+	--sidebar-ring: #2b4c80;
 
 	/* Map-specific tokens */
-	--ink-soft: #45484e;
-	--line-strong: #b7b4ad;
-	--route: #d9733a;
+	--ink-soft: #40444b;
+	--line-strong: #b3afa6;
+	--route: #e0662b;
 	/* the route colour dark enough for text and small icons (4.7:1 on --card) */
-	--route-ink: #a8521f;
+	--route-ink: #a34a17;
 	--pin-idle: #7a7d84;
 	--success: #2f7a52;
 	/* translucent chip / well fill used on panels and on the ground */
-	--well: rgba(214, 212, 207, 0.55);
-	--glass: rgba(239, 238, 235, 0.88);
+	--well: rgba(205, 201, 192, 0.45);
+	--glass: rgba(247, 246, 242, 0.86);
 	--panel-edge: rgba(255, 255, 255, 0.8);
-	--shadow-card: 0 24px 60px rgba(30, 32, 38, 0.14);
+	--shadow-card: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 24px 60px -18px rgba(27, 29, 33, 0.22);
 	--shadow-float: 0 6px 14px rgba(30, 32, 38, 0.14);
+	/* Cartographic paper: graticule lines and the film grain on the ground. */
+	--grid-line: rgba(43, 76, 128, 0.07);
+	--grid-line-strong: rgba(43, 76, 128, 0.12);
+	--grain-opacity: 0.05;
+	--hairline: rgba(27, 29, 33, 0.12);
+	--glow: rgba(224, 102, 43, 0.28);
+	/* dark chip used for the map cursor readout and tooltips */
+	--ink-chip: #1b1d21;
+	--ink-chip-foreground: #f7f6f2;
+	/* Jejak 3D map ground colours (read by Cesium at start-up) */
+	--map-building: #e4ddd0;
+	--map-water: #b7d0dc;
 
 	/* Glossy "tape" gradient — the hero CTA's signature treatment, shared globally
 	   so other sections (e.g. the work section's CTA) can reuse the same brand
@@ -68,49 +80,58 @@
 
 .dark {
 	/* Night: same roles on a charcoal ground. */
-	--background: #16181b;
+	--background: #111417;
 	--foreground: #eceded;
-	--card: #22252a;
+	--card: #1c2025;
 	--card-foreground: #eceded;
-	--popover: #22252a;
+	--popover: #1c2025;
 	--popover-foreground: #eceded;
-	--primary: #8fa9d3;
-	--primary-foreground: #121418;
-	--secondary: #2c3036;
+	--primary: #93b0e0;
+	--primary-foreground: #111417;
+	--secondary: #262b31;
 	--secondary-foreground: #eceded;
-	--muted: #2c3036;
-	--muted-foreground: #a4a8ae;
-	--accent: #2a3442;
+	--muted: #262b31;
+	--muted-foreground: #a3a8b0;
+	--accent: #263347;
 	--accent-foreground: #b5c7e4;
 	--destructive: #ef9a6a;
-	--border: #363a41;
+	--border: #30353c;
 	--input: #4a4f57;
-	--ring: #8fa9d3;
-	--chart-1: #8fa9d3;
+	--ring: #93b0e0;
+	--chart-1: #93b0e0;
 	--chart-2: #ef9a6a;
 	--chart-3: #6cc196;
 	--chart-4: #a4a8ae;
 	--chart-5: #eceded;
-	--sidebar: #22252a;
+	--sidebar: #1c2025;
 	--sidebar-foreground: #eceded;
-	--sidebar-primary: #8fa9d3;
-	--sidebar-primary-foreground: #121418;
-	--sidebar-accent: #2a3442;
+	--sidebar-primary: #93b0e0;
+	--sidebar-primary-foreground: #111417;
+	--sidebar-accent: #263347;
 	--sidebar-accent-foreground: #b5c7e4;
-	--sidebar-border: #363a41;
-	--sidebar-ring: #8fa9d3;
+	--sidebar-border: #30353c;
+	--sidebar-ring: #93b0e0;
 
 	--ink-soft: #c4c7cc;
 	--line-strong: #4a4f57;
-	--route: #ef9a6a;
-	--route-ink: #ef9a6a;
+	--route: #f0915c;
+	--route-ink: #f0915c;
 	--pin-idle: #8d9097;
 	--success: #6cc196;
 	--well: rgba(255, 255, 255, 0.07);
-	--glass: rgba(34, 37, 42, 0.86);
+	--glass: rgba(28, 32, 37, 0.86);
 	--panel-edge: rgba(255, 255, 255, 0.08);
 	--shadow-card: 0 24px 60px rgba(0, 0, 0, 0.45);
 	--shadow-float: 0 6px 14px rgba(0, 0, 0, 0.4);
+	--grid-line: rgba(147, 176, 224, 0.06);
+	--grid-line-strong: rgba(147, 176, 224, 0.1);
+	--grain-opacity: 0.05;
+	--hairline: rgba(255, 255, 255, 0.1);
+	--glow: rgba(240, 145, 92, 0.3);
+	--ink-chip: #ecedee;
+	--ink-chip-foreground: #111417;
+	--map-building: #3a414b;
+	--map-water: #2a4356;
 
 	--tape-bg-grad:
 		linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 25%),
@@ -167,14 +188,18 @@
 	--color-glass: var(--glass);
 	--shadow-card: var(--shadow-card);
 	--shadow-float: var(--shadow-float);
+	--color-hairline: var(--hairline);
+	--color-ink-chip: var(--ink-chip);
+	--color-ink-chip-foreground: var(--ink-chip-foreground);
 
-	/* Typography: rounded humanist sans + cartographic mono.
-	   --font-poppins / --font-inter are kept as aliases so existing admin
-	   markup that names them picks up the new faces. */
-	--font-sans: 'Nunito', ui-rounded, system-ui, sans-serif;
-	--font-mono: 'Red Hat Mono', ui-monospace, monospace;
-	--font-poppins: 'Nunito', ui-rounded, system-ui, sans-serif;
-	--font-inter: 'Nunito', ui-rounded, system-ui, sans-serif;
+	/* Typography: Bricolage Grotesque for display (headings, numbers, the
+	   wordmark), Figtree for reading, JetBrains Mono for map data labels.
+	   --font-poppins / --font-inter stay as aliases for admin markup. */
+	--font-display: 'Bricolage Grotesque', 'Figtree', system-ui, sans-serif;
+	--font-sans: 'Figtree', system-ui, sans-serif;
+	--font-mono: 'JetBrains Mono', ui-monospace, monospace;
+	--font-poppins: 'Bricolage Grotesque', 'Figtree', system-ui, sans-serif;
+	--font-inter: 'Figtree', system-ui, sans-serif;
 }
 
 @layer base {
@@ -194,6 +219,28 @@
 	body {
 		@apply bg-background text-foreground;
 		font-family: var(--font-inter);
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+		text-rendering: optimizeLegibility;
+		/* Cartographic paper: a faint survey graticule under every page. */
+		background-image:
+			linear-gradient(var(--grid-line) 1px, transparent 1px),
+			linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+		background-size: 96px 96px;
+		background-position: -1px -1px;
+	}
+	/* Film grain over the whole page (static SVG noise, never animated). */
+	body::after {
+		content: '';
+		position: fixed;
+		inset: 0;
+		z-index: 60;
+		pointer-events: none;
+		opacity: var(--grain-opacity);
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+	}
+	.dark body::after {
+		filter: invert(1);
 	}
 	h1,
 	h2,
@@ -202,6 +249,19 @@
 	h5,
 	h6 {
 		font-family: var(--font-poppins);
+		font-optical-sizing: auto;
+		text-wrap: balance;
+	}
+	p {
+		text-wrap: pretty;
+	}
+	::selection {
+		background: color-mix(in srgb, var(--route) 30%, transparent);
+		color: var(--foreground);
+	}
+	:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 3px;
 	}
 	button {
 		@apply cursor-pointer;
@@ -323,6 +383,66 @@
 	}
 	.eyebrow {
 		@apply m-0 font-mono text-sm font-semibold text-primary;
+		letter-spacing: 0.02em;
+	}
+	/* Section eyebrow drawn as a map legend: an index chip, the label, then a
+	   hairline that runs to the edge of the column. */
+	.legend {
+		@apply m-0 flex items-center gap-3 font-mono text-[13px] font-semibold tracking-[0.06em] text-primary uppercase;
+	}
+	.legend-index {
+		@apply inline-flex h-7 min-w-9 items-center justify-center rounded-leaf-xs border border-primary/35 bg-card px-2 text-[12px] tracking-normal text-primary;
+	}
+	.legend::after {
+		content: '';
+		flex: 1 1 auto;
+		min-width: 32px;
+		height: 1px;
+		background: linear-gradient(90deg, var(--hairline), transparent);
+	}
+	/* Display headline: big, tight, optical sizing on. */
+	.display {
+		font-family: var(--font-display);
+		font-weight: 800;
+		letter-spacing: -0.028em;
+		line-height: 0.98;
+	}
+	/* Accent word inside a headline: survey navy with a hand-drawn route
+	   underline in the highlight colour. */
+	.mark-route {
+		color: var(--primary);
+		background-image: linear-gradient(var(--route), var(--route));
+		background-repeat: no-repeat;
+		background-size: 100% 0.12em;
+		background-position: 0 92%;
+		padding-bottom: 0.04em;
+	}
+	/* Hover glow for cards: a route-coloured hairline fades in around the
+	   panel (works with any border radius). */
+	.glow-card {
+		position: relative;
+		isolation: isolate;
+	}
+	.glow-card::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: inherit;
+		padding: 1.5px;
+		background: linear-gradient(135deg, var(--route), transparent 45%, var(--primary));
+		-webkit-mask:
+			linear-gradient(#000 0 0) content-box,
+			linear-gradient(#000 0 0);
+		-webkit-mask-composite: xor;
+		mask-composite: exclude;
+		opacity: 0;
+		transition: opacity 0.3s ease;
+		pointer-events: none;
+	}
+	.glow-card:hover::before,
+	.glow-card:focus-within::before {
+		opacity: 1;
 	}
 	/* A floating panel. Shadow is a filter so a tab + panel cast one shape. */
 	.map-card {
@@ -394,6 +514,59 @@
 			transparent 29.5px,
 			color-mix(in srgb, var(--card) 95%, transparent) 30px
 		);
+	}
+}
+
+/* Scroll route: a dashed survey line across the top of the viewport that
+   fills as the page scrolls, with a pin riding its leading end. Pure CSS
+   (scroll-driven animation); browsers without it simply don't show it. */
+.route-progress {
+	display: none;
+}
+@supports (animation-timeline: scroll()) {
+	.route-progress {
+		display: block;
+		position: fixed;
+		inset: 0 0 auto 0;
+		z-index: 45;
+		height: 12px;
+		overflow: hidden;
+		pointer-events: none;
+	}
+	.route-progress-bar {
+		position: absolute;
+		inset: 0;
+		transform: translateX(-100%);
+		animation: route-progress linear both;
+		animation-timeline: scroll(root block);
+	}
+	.route-progress-bar::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 6px;
+		top: 4px;
+		height: 3px;
+		border-radius: 3px;
+		background: repeating-linear-gradient(90deg, var(--route) 0 14px, transparent 14px 20px);
+	}
+	.route-progress-bar::after {
+		content: '';
+		position: absolute;
+		right: 0;
+		top: 1px;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--card);
+		box-shadow:
+			inset 0 0 0 2.5px var(--route),
+			0 0 0 4px var(--glow);
+	}
+}
+@keyframes route-progress {
+	to {
+		transform: translateX(0);
 	}
 }
 

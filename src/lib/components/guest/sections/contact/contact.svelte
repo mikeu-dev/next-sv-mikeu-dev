@@ -34,10 +34,7 @@
 			{m.gis_contact_eyebrow()}
 		</p>
 		<div class="flex flex-col gap-5 rounded-[0_36px_36px_36px] bg-card p-[clamp(26px,4vw,48px)]">
-			<h2
-				id="contact-h"
-				class="m-0 text-[clamp(36px,5vw,64px)] leading-[1.02] font-black tracking-[-0.03em]"
-			>
+			<h2 id="contact-h" class="display m-0 text-[clamp(40px,6vw,80px)]">
 				{m.gis_contact_title()}
 			</h2>
 			<p class="m-0 text-lg leading-relaxed text-ink-soft">{m.gis_contact_lead()}</p>

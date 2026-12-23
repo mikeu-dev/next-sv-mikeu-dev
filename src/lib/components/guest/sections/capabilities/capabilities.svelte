@@ -14,7 +14,7 @@
 		class="grid grid-cols-[repeat(auto-fit,minmax(min(290px,100%),1fr))] items-start gap-x-2.5 gap-y-5"
 	>
 		<!-- WebGIS: stacked map layers separating -->
-		<article class="map-reveal shard flex flex-col">
+		<article class="map-reveal shard lift flex flex-col">
 			<div
 				class="tab tab-r flex h-[50px] items-center gap-2 self-start px-5 font-mono text-[13px] font-semibold text-primary"
 			>
@@ -83,14 +83,14 @@
 					</g>
 				</svg>
 				<div class="flex flex-col gap-2.5 px-3">
-					<h3 class="m-0 text-2xl font-black">{m.gis_cap_gis_title()}</h3>
+					<h3 class="display m-0 text-[28px] leading-[1.05]">{m.gis_cap_gis_title()}</h3>
 					<p class="m-0 text-[17px] leading-relaxed text-ink-soft">{m.gis_cap_gis_desc()}</p>
 				</div>
 			</div>
 		</article>
 
 		<!-- ERP / systems: vector tiles being served -->
-		<article class="map-reveal shard flex flex-col">
+		<article class="map-reveal shard lift flex flex-col">
 			<div
 				class="tab tab-l flex h-[50px] items-center gap-2 self-end px-5 font-mono text-[13px] font-semibold text-primary"
 			>
@@ -140,7 +140,7 @@
 						x="248"
 						y="98"
 						text-anchor="middle"
-						font-family="Red Hat Mono, monospace"
+						font-family="JetBrains Mono, monospace"
 						font-size="11"
 						fill="#FFFFFF">GET /tiles</text
 					>
@@ -148,7 +148,7 @@
 						x="248"
 						y="114"
 						text-anchor="middle"
-						font-family="Red Hat Mono, monospace"
+						font-family="JetBrains Mono, monospace"
 						font-size="11"
 						fill="#FFFFFF">{'{z}/{x}/{y}.pbf'}</text
 					>
@@ -161,14 +161,14 @@
 					/>
 				</svg>
 				<div class="flex flex-col gap-2.5 px-3">
-					<h3 class="m-0 text-2xl font-black">{m.gis_cap_erp_title()}</h3>
+					<h3 class="display m-0 text-[28px] leading-[1.05]">{m.gis_cap_erp_title()}</h3>
 					<p class="m-0 text-[17px] leading-relaxed text-ink-soft">{m.gis_cap_erp_desc()}</p>
 				</div>
 			</div>
 		</article>
 
 		<!-- AI: object detection on a street -->
-		<article class="map-reveal shard flex flex-col">
+		<article class="map-reveal shard lift flex flex-col">
 			<div
 				class="tab tab-r flex h-[50px] items-center gap-2 self-start px-5 font-mono text-[13px] font-semibold text-primary"
 			>
@@ -214,7 +214,7 @@
 						<text
 							x="40"
 							y="99"
-							font-family="Red Hat Mono, monospace"
+							font-family="JetBrains Mono, monospace"
 							font-size="10"
 							font-weight="600"
 							fill="#FFFFFF">{m.gis_cap_vehicle()}</text
@@ -222,7 +222,7 @@
 					</g>
 				</svg>
 				<div class="flex flex-col gap-2.5 px-3">
-					<h3 class="m-0 text-2xl font-black">{m.gis_cap_ai_title()}</h3>
+					<h3 class="display m-0 text-[28px] leading-[1.05]">{m.gis_cap_ai_title()}</h3>
 					<p class="m-0 text-[17px] leading-relaxed text-ink-soft">{m.gis_cap_ai_desc()}</p>
 				</div>
 			</div>

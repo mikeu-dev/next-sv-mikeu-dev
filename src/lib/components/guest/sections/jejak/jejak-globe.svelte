@@ -187,8 +187,8 @@
 
 	function syncNotes() {
 		if (!ready) return;
-		const primary = C.Color.fromCssColorString(css('--primary', '#3e5c8a'));
-		const route = C.Color.fromCssColorString(css('--route', '#d9733a'));
+		const primary = C.Color.fromCssColorString(css('--primary', '#2b4c80'));
+		const route = C.Color.fromCssColorString(css('--route', '#e0662b'));
 		const wanted = new Set(footprints.map((f) => `fp:${f.id}`));
 		// Update in place: Cesium doesn't redraw an entity removed and re-added
 		// under the same id within one batch.
@@ -227,7 +227,7 @@
 			draftEntity = viewer.entities.add({
 				position: C.Cartesian3.fromDegrees(draft.lon, draft.lat, hasTerrain ? 0 : 1),
 				billboard: {
-					image: pinImage(css('--route', '#d9733a')),
+					image: pinImage(css('--route', '#e0662b')),
 					verticalOrigin: C.VerticalOrigin.BOTTOM,
 					heightReference: hasTerrain ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE,
 					disableDepthTestDistance: Number.POSITIVE_INFINITY,
@@ -278,15 +278,18 @@
 			const hasIon = !!token;
 			if (hasIon) C.Ion.defaultAccessToken = token;
 			hasTerrain = hasIon;
+			// Match the basemap to the site theme: Esri's dark canvas at night.
+			const night = document.documentElement.classList.contains('dark');
+			const basemap = night ? 'World_Dark_Gray_Base' : 'World_Light_Gray_Base';
 			try {
 				viewer = new C.Viewer(container, {
 					baseLayer: new C.ImageryLayer(
 						new C.UrlTemplateImageryProvider({
-							url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+							url: `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${basemap}/MapServer/tile/{z}/{y}/{x}`,
 							maximumLevel: 16,
 							credit: 'Esri, HERE, Garmin, © OpenStreetMap contributors'
 						}),
-						{ alpha: 0.62 }
+						{ alpha: night ? 0.8 : 0.62 }
 					),
 					terrain: hasIon ? C.Terrain.fromWorldTerrain() : undefined,
 					animation: false,
@@ -312,7 +315,7 @@
 			viewer.clock.currentTime = C.JulianDate.fromIso8601('2026-09-01T03:30:00Z'); // midday WIB
 			viewer.clock.shouldAnimate = false;
 			const scene = viewer.scene;
-			const bg = C.Color.fromCssColorString(css('--background', '#d9d7d2'));
+			const bg = C.Color.fromCssColorString(css('--background', '#e9e6df'));
 			scene.backgroundColor = bg;
 			scene.skyBox.show = false;
 			scene.sun.show = false;
@@ -325,8 +328,8 @@
 			scene.highDynamicRange = false;
 			scene.postProcessStages.fxaa.enabled = true;
 
-			const primary = C.Color.fromCssColorString(css('--primary', '#3e5c8a'));
-			const route = C.Color.fromCssColorString(css('--route', '#d9733a'));
+			const primary = C.Color.fromCssColorString(css('--primary', '#2b4c80'));
+			const route = C.Color.fromCssColorString(css('--route', '#e0662b'));
 			let buildings = false;
 			if (hasIon) {
 				try {
@@ -338,9 +341,9 @@
 									conditions: [
 										[
 											`${name} !== undefined && regExp('Masjid Agung|Stasiun', 'i').test(${name})`,
-											`color('${css('--route', '#d9733a')}')`
+											`color('${css('--route', '#e0662b')}')`
 										],
-										['true', "color('#e6dccd')"]
+										['true', `color('${css('--map-building', '#e4ddd0')}')`]
 									]
 								}
 							})
@@ -355,7 +358,7 @@
 
 			// Highlighted places: drawn on the ground in the site's editing style
 			const TERRAIN = C.ClassificationType.TERRAIN;
-			const water = C.Color.fromCssColorString('#b7d0dc');
+			const water = C.Color.fromCssColorString(css('--map-water', '#b7d0dc'));
 			const centres: [number, number][] = LANDMARKS.map((lm) => {
 				if (lm.kind === 'point' && lm.point && lm.radius) {
 					const [lon, lat] = lm.point;
@@ -544,8 +547,34 @@
 			heading = C.Math.toRadians(20);
 			const lock = () =>
 				viewer.camera.lookAt(target, new C.HeadingPitchRange(heading, pitch, RANGE));
-			lock();
-			orbiting = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+			const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+			if (still) {
+				lock();
+			} else {
+				// Arrive like a survey flight: start high over the regency, then
+				// descend into the orbit pose before the slow orbit takes over.
+				viewer.camera.setView({
+					destination: C.Cartesian3.fromDegrees(
+						JEJAK_CENTER.lon,
+						JEJAK_CENTER.lat - 0.05,
+						groundOffset + 14000
+					),
+					orientation: { heading, pitch: C.Math.toRadians(-62), roll: 0 }
+				});
+				viewer.camera.flyToBoundingSphere(new C.BoundingSphere(target, 60), {
+					offset: new C.HeadingPitchRange(heading, pitch, RANGE),
+					duration: 2.8,
+					easingFunction: C.EasingFunction.CUBIC_IN_OUT,
+					complete: () => {
+						if (destroyed || placing || selectedId) return;
+						lock();
+						orbiting = true;
+					}
+					// cancelled by the visitor's own input: their pointer handler
+					// pauses the orbit and schedules its resume
+				});
+			}
+			orbiting = false;
 			let last = performance.now();
 			scene.preUpdate.addEventListener(() => {
 				const t = performance.now();

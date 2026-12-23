@@ -44,9 +44,10 @@ export default defineConfig({
 			adapter: adapter({ runtime: 'nodejs22.x', memory: 1024, regions: ['sin1'] }),
 			alias: { '@/*': 'src/*', '@lib/*': 'src/lib/*' },
 			paths: { relative: false },
-			// Inline the stylesheets (main one ~183 KB raw / ~30 KB gzip) into the
-			// HTML so they no longer block the first render as separate requests.
-			inlineStyleThreshold: 200 * 1024
+			// Only small per-route stylesheets are inlined. The main one (~190 KB raw /
+			// ~30 KB gzip) used to be inlined into every page, making the home HTML
+			// ~500 KB; as a separate file it is cached once for the whole site.
+			inlineStyleThreshold: 12 * 1024
 		}),
 		tailwindcss(),
 		devtoolsJson(),

@@ -186,7 +186,7 @@
 	></div>
 	<div
 		aria-hidden="true"
-		class="intro-hide pointer-events-none absolute mt-6 ml-5 rounded-[12px_6px_12px_6px] bg-[#25272b] px-2.5 py-1 font-mono text-[11px] whitespace-nowrap text-white transition-opacity duration-200"
+		class="intro-hide pointer-events-none absolute mt-6 ml-5 rounded-[12px_6px_12px_6px] bg-ink-chip px-2.5 py-1 font-mono text-[11px] whitespace-nowrap text-ink-chip-foreground transition-opacity duration-200"
 		style="left: {mx * 100}%; top: {my * 100}%; opacity: {cursorVisible
 			? 1
 			: 0}; transform: translateX({mx > 0.7 ? 'calc(-100% - 40px)' : '0px'})"
@@ -315,10 +315,10 @@
 			<p
 				role="heading"
 				aria-level="1"
-				class="mph m-0 leading-[1.04] font-black tracking-[-0.03em]"
+				class="mph display m-0 leading-[1.02]"
 				style="{reveal(2)}; font-size: {L.h1Size}px"
 			>
-				{m.gis_hero_title_a()} <span class="text-primary">{m.gis_hero_title_em()}</span>
+				{m.gis_hero_title_a()} <span class="mark-route">{m.gis_hero_title_em()}</span>
 				{m.gis_hero_title_b()}
 			</p>
 			<p class="mph m-0 text-[17px] leading-relaxed text-ink-soft" style={reveal(3)}>
@@ -756,8 +756,8 @@
 		</p>
 		<div class="flex flex-col gap-3.5 rounded-[0_30px_30px_30px] bg-card p-6">
 			<p class="m-0 text-base font-extrabold text-muted-foreground">{m.gis_hero_hello()}</p>
-			<h1 class="m-0 text-[clamp(32px,8.5vw,48px)] leading-[1.04] font-black tracking-[-0.03em]">
-				{m.gis_hero_title_a()} <span class="text-primary">{m.gis_hero_title_em()}</span>
+			<h1 class="display m-0 text-[clamp(36px,9.5vw,54px)] leading-[1.02]">
+				{m.gis_hero_title_a()} <span class="mark-route">{m.gis_hero_title_em()}</span>
 				{m.gis_hero_title_b()}
 			</h1>
 			<p class="m-0 text-base leading-relaxed text-ink-soft">{m.gis_hero_lead()}</p>
