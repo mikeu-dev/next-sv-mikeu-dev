@@ -737,10 +737,11 @@
 </section>
 
 <!-- ================= Phone / tablet: map, then a profile card ================= -->
-<section aria-label={m.gis_hero_label()} class="relative pt-[88px] lg:hidden">
-	<div class="relative h-[440px] overflow-hidden">
+<!-- The map runs up behind the floating header, so no empty band shows above it. -->
+<section aria-label={m.gis_hero_label()} class="relative lg:hidden">
+	<div class="relative h-[528px] overflow-hidden">
 		<HeroMap {layers} fit="object-[72%_50%]" focusX={72} rise={false} />
-		<div class="absolute top-3 right-3 left-3 flex justify-between gap-2">
+		<div class="absolute top-[100px] right-3 left-3 flex justify-between gap-2">
 			<div class="glass flex gap-1 rounded-leaf p-1">
 				{#each LAYER_DEFS.slice(0, 2) as l, i (l.key)}
 					{@const on = layers[l.key]}
