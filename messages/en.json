@@ -327,6 +327,7 @@
 	"jejak_point_chosen": "Point chosen: {coords}",
 	"jejak_change_point": "Change point",
 	"jejak_cancel": "Cancel",
+	"jejak_pick_centre": "Use the centre of the map",
 	"jejak_message_label": "Message",
 	"jejak_message_placeholder": "Greetings from Situ Buleud…",
 	"jejak_submit": "Post note",

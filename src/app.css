@@ -1,7 +1,6 @@
 @import 'tailwindcss';
 @plugin "@tailwindcss/typography";
 @import 'tw-animate-css';
-@import '@splidejs/svelte-splide/css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -45,6 +44,8 @@
 	--ink-soft: #45484e;
 	--line-strong: #b7b4ad;
 	--route: #d9733a;
+	/* the route colour dark enough for text and small icons (4.7:1 on --card) */
+	--route-ink: #a8521f;
 	--pin-idle: #7a7d84;
 	--success: #2f7a52;
 	/* translucent chip / well fill used on panels and on the ground */
@@ -102,6 +103,7 @@
 	--ink-soft: #c4c7cc;
 	--line-strong: #4a4f57;
 	--route: #ef9a6a;
+	--route-ink: #ef9a6a;
 	--pin-idle: #8d9097;
 	--success: #6cc196;
 	--well: rgba(255, 255, 255, 0.07);
@@ -158,6 +160,7 @@
 	--color-ink-soft: var(--ink-soft);
 	--color-line-strong: var(--line-strong);
 	--color-route: var(--route);
+	--color-route-ink: var(--route-ink);
 	--color-pin-idle: var(--pin-idle);
 	--color-success: var(--success);
 	--color-well: var(--well);

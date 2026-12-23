@@ -3,6 +3,17 @@ import { marked } from 'marked';
 
 let highlighter: Highlighter;
 
+/**
+ * Tags that must never come through a post as real elements: they would add a
+ * second <main>, nav or form to the page, or load or run something. A post that
+ * writes them (e.g. "use the <main> tag") shows them as text instead.
+ */
+const BLOCKED_TAGS =
+	/<\/?\s*(html|head|body|main|header|footer|nav|aside|script|style|link|meta|base|form|input|button|select|textarea|object|embed)\b/i;
+
+const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ESCAPES[c]);
+
 export interface BlogHeading {
 	depth: number;
 	text: string;
@@ -50,6 +61,9 @@ export async function renderMarkdown(content: string) {
 
 		return `<h${depth} id="${id}">${text}</h${depth}>`;
 	};
+
+	// Raw HTML in a post: kept, except tags that would break the page structure
+	renderer.html = ({ text }) => (BLOCKED_TAGS.test(text) ? escapeHtml(text) : text);
 
 	// Custom renderer untuk code block menggunakan Shiki
 	renderer.code = ({ text, lang }) => {

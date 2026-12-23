@@ -164,7 +164,11 @@
 	});
 
 	const jsonLdScript = $derived(
-		'<script type="application/ld+json">' + JSON.stringify(jsonLd) + '</' + 'script>'
+		'<script type="application/ld+json">' +
+			// escape "<" so text in the data can never close the script tag
+			JSON.stringify(jsonLd).replace(/</g, '\\u003c') +
+			'</' +
+			'script>'
 	);
 
 	const authorString = `${m.common_author_name()} (${m.common_alias_name()})`;

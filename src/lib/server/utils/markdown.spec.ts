@@ -54,4 +54,11 @@ const a = 1;
 		expect(result.html).toContain('const');
 		expect(result.html).toContain('github-dark');
 	});
+
+	it('should show structural tags written in a post as text, not as elements', async () => {
+		const result = await renderMarkdown('Use (<main>) and <em>keep</em> HTML.');
+		expect(result.html).toContain('(&lt;main&gt;)');
+		expect(result.html).not.toContain('<main>');
+		expect(result.html).toContain('<em>keep</em>');
+	});
 });

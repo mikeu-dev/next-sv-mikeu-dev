@@ -5,7 +5,8 @@
 <script lang="ts">
 	/**
 	 * Cesium 3D map of Purwakarta for the Jejak guestbook: highlighted places
-	 * (introduction to the town), visitor notes as clustered pins, and picking a
+	 * (introduction to the town), visitor notes as dots with balloons that make
+	 * room for each other (see placeNoteBalloons), and picking a
 	 * point for a new note. Nothing here reads the visitor's location.
 	 *
 	 * With a Cesium ion token: world terrain + OSM 3D buildings. Without one (or
@@ -148,6 +149,29 @@
 		});
 	}
 
+	/**
+	 * Picks the point under the middle of the map, so a note can be placed
+	 * without a pointer (keyboard and screen reader users): fly to a place
+	 * with its label button, then use the centre.
+	 */
+	export function pickCentre() {
+		if (!viewer) return;
+		const canvas = viewer.canvas as HTMLCanvasElement;
+		const W = canvas.clientWidth;
+		const H = canvas.clientHeight;
+		// Middle of the part of the map not hidden by a tall panel (desktop side panel)
+		let x0 = 0;
+		let x1 = W;
+		for (const [x, , w, h] of cover()) {
+			if (h < H / 2) continue;
+			if (x + w / 2 < W / 2) x0 = Math.max(x0, x + w);
+			else x1 = Math.min(x1, x);
+		}
+		const x = x1 - x0 > 40 ? (x0 + x1) / 2 : W / 2;
+		const at = pickLonLat(new C.Cartesian2(x, H / 2));
+		if (at) onPick(at[0], at[1]);
+	}
+
 	function pickLonLat(position: CesiumNS): [number, number] | null {
 		const scene = viewer.scene;
 		let cartesian = scene.pickPositionSupported ? scene.pickPosition(position) : undefined;
@@ -274,7 +298,11 @@
 					navigationHelpButton: false,
 					fullscreenButton: false,
 					infoBox: false,
-					selectionIndicator: false
+					selectionIndicator: false,
+					// Draw only when something changes (camera, tiles, entities), not
+					// 60 times a second: saves GPU and battery while the map is idle.
+					requestRenderMode: true,
+					maximumRenderTimeChange: Infinity
 				});
 			} catch {
 				onStatus('error');
@@ -401,11 +429,13 @@
 			notes = new C.CustomDataSource('jejak');
 			await viewer.dataSources.add(notes);
 
-			// Labels for the highlighted places follow the camera
-			const toWindow =
-				C.SceneTransforms.worldToWindowCoordinates || C.SceneTransforms.wgs84ToWindowCoordinates;
+			// Labels for the highlighted places follow the camera. As in Cesium's
+			// html-overlays example: placed in preRender (same frame as the globe,
+			// no one-frame lag) from canvas coordinates.
+			const toWindow = (s: CesiumNS, at: CesiumNS, out: CesiumNS) =>
+				s.cartesianToCanvasCoordinates(at, out);
 			const scratch = new C.Cartesian2();
-			scene.postRender.addEventListener(() => {
+			scene.preRender.addEventListener(() => {
 				const camPos = viewer.camera.positionWC;
 				const placeBoxes: [number, number, number, number][] = [];
 				anchors.forEach((anchor, i) => {
@@ -809,7 +839,7 @@
 		font:
 			600 10.5px var(--font-mono, ui-monospace),
 			monospace;
-		color: var(--route);
+		color: var(--route-ink);
 		white-space: nowrap;
 	}
 	.nt-msg {

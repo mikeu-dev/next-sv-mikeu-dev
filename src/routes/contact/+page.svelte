@@ -24,6 +24,8 @@
 	let confettiCannon = $state(false);
 
 	const triggerConfetti = async () => {
+		// Decorative only: skipped for visitors who ask for reduced motion
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		confettiCannon = false;
 		await tick();
 		confettiCannon = true;

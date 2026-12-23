@@ -71,7 +71,8 @@
 	}
 
 	:global(.prose p) {
-		@apply mb-6 font-mono text-sm leading-relaxed tracking-tight;
+		/* body text: the site's sans at 16–17px (was 14px mono), easier to read at length */
+		@apply mb-6 text-base leading-[1.75] md:text-[17px];
 	}
 
 	:global(.prose table) {
