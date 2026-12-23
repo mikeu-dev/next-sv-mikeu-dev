@@ -43,9 +43,7 @@
 			<div
 				class="flex flex-1 flex-col gap-4 rounded-[0_34px_34px_34px] bg-card p-[clamp(24px,3vw,40px)]"
 			>
-				<h1
-					class="display m-0 text-[clamp(44px,6vw,84px)] text-foreground"
-				>
+				<h1 class="display m-0 text-[clamp(44px,6vw,84px)] text-foreground">
 					{title}
 				</h1>
 				{#if lead}
