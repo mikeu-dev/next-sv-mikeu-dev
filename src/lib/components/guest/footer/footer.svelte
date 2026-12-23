@@ -63,7 +63,7 @@
 				</span>
 			{/if}
 		</div>
-		<nav aria-label="Footer" class="flex flex-wrap gap-x-[18px] gap-y-2 font-mono text-[13px]">
+		<nav aria-label="Footer" class="flex flex-wrap gap-x-[18px] font-mono text-[13px]">
 			{#each links as link (link.href)}
 				<a
 					href={link.href}
@@ -90,9 +90,9 @@
 				<span>EPSG:4326</span>
 			</div>
 			<p
-				class="display m-0 -mb-[0.18em] text-[clamp(64px,15.5vw,236px)] leading-[0.9] whitespace-nowrap text-foreground/[0.07]"
+				class="display m-0 -mb-[0.18em] text-[clamp(64px,22vw,340px)] leading-[0.9] whitespace-nowrap text-foreground/[0.07]"
 			>
-				mikeu<span class="text-primary/30">.gis</span>
+				mikeu<span class="text-primary/[0.14]">.gis</span>
 			</p>
 		</div>
 	</div>
