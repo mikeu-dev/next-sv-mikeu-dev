@@ -185,8 +185,7 @@
 			/>
 		{/each}
 	{/if}
-	<!-- Golden-hour air: warm glow where the sun sits, haze over the far city,
-	     a soft vignette. Above the buildings, under the pins. -->
+	<!-- Golden-hour air over the buildings: sun glow, far haze, vignette. -->
 	<div class="hero-air absolute inset-0"></div>
 	{#if layers.route}
 		<svg
@@ -225,13 +224,13 @@
 	.hero-air {
 		background:
 			radial-gradient(60% 55% at 8% 0%, rgb(255 196 128 / 0.32), transparent 70%),
-			linear-gradient(to bottom, rgb(236 230 220 / 0.55), rgb(236 230 220 / 0.12) 28%, transparent 46%),
+			linear-gradient(to bottom, #ece6dc8c, #ece6dc1f 28%, transparent 46%),
 			radial-gradient(120% 90% at 55% 55%, transparent 58%, rgb(60 48 36 / 0.16));
 	}
 	:global(.dark) .hero-air {
 		background:
 			radial-gradient(60% 55% at 8% 0%, rgb(240 145 92 / 0.16), transparent 70%),
-			linear-gradient(to bottom, rgb(17 20 23 / 0.6), rgb(17 20 23 / 0.15) 28%, transparent 46%),
+			linear-gradient(to bottom, #11141799, #11141726 28%, transparent 46%),
 			radial-gradient(120% 90% at 55% 55%, transparent 55%, rgb(0 0 0 / 0.35));
 	}
 	.map-shade {
