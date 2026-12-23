@@ -517,18 +517,6 @@ def blocked(x0, y0, x1, y1):
 	return False
 
 
-# Screen box of the scene's action (route, polygon, pins): nothing nearer the
-# camera may cover it.
-def screen_bbox(pts):
-	pr = [proj((x, y, 0)) for x, y in pts]
-	return (min(p[0] for p in pr), min(p[1] for p in pr), max(p[0] for p in pr), max(p[1] for p in pr))
-
-
-ACTION = screen_bbox(ROUTE + POLY)
-ACTION = (ACTION[0] - 30, ACTION[1] - 70, ACTION[2] + 30, ACTION[3] + 20)
-ACTION_DIST = dist_to_cam(1010, 1500)
-BUF_BOX = screen_bbox([(BUFFER[0] - 120, BUFFER[1] - 120), (BUFFER[0] + 120, BUFFER[1] + 120)])
-
 lots = []
 for i in range(len(xs) - 1):
 	for j in range(len(ys) - 1):
@@ -572,8 +560,8 @@ def height_for(x0, y0, x1, y1):
 	# Foreground towers at the frame edges: the "between skyscrapers" view.
 	base = proj((cx, cy, 0))
 	dcam = dist_to_cam(cx, cy)
-	if base and dcam < 1000 and abs(base[0] - 860) > 320 and random.random() < 0.6:
-		h += random.uniform(220, 520)
+	if base and dcam < 1150 and random.random() < 0.55:
+		h += random.uniform(200, 520)
 	# never above the camera: we look down on every roof
 	return min(h, CAM[2] * 0.82)
 
@@ -594,10 +582,97 @@ def box_screen(l, h):
 	return (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts))
 
 
+def hull(points):
+	def cr(o, a, b):
+		return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+	points = sorted(set(points))
+	lower, upper = [], []
+	for p in points:
+		while len(lower) >= 2 and cr(lower[-2], lower[-1], p) <= 0:
+			lower.pop()
+		lower.append(p)
+	for p in reversed(points):
+		while len(upper) >= 2 and cr(upper[-2], upper[-1], p) <= 0:
+			upper.pop()
+		upper.append(p)
+	return lower[:-1] + upper[:-1]
+
+
+def _samples():
+	pts = []
+
+	def add_line(seq, step=6):
+		for a, b in zip(seq, seq[1:]):
+			n_ = max(1, int(math.dist(a, b) // step))
+			for k in range(n_ + 1):
+				t = k / n_
+				pts.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+
+	add_line(ROUTE)
+	add_line(POLY + POLY[:1])
+	cx_, cy_ = sum(p[0] for p in POLY) / 4, sum(p[1] for p in POLY) / 4
+	pts.append((cx_, cy_))
+	add_line(ring(BUFFER[0], BUFFER[1], 190, 40) + [ring(BUFFER[0], BUFFER[1], 190, 40)[0]], 12)
+	add_line(ring(BUFFER[0], BUFFER[1], 70, 24) + [ring(BUFFER[0], BUFFER[1], 70, 24)[0]], 12)
+	out = []
+	for x, y in pts:
+		sp = proj((x, y, 0))
+		if sp and -20 < sp[0] < W + 20 and -20 < sp[1] < H + 20:
+			out.append((sp, dist_to_cam(x, y)))
+	# the pins stand 45 px tall over the route's ends
+	for x, y in (ROUTE[0], ROUTE[-1]):
+		sp = proj((x, y, 0))
+		for dy in range(0, 50, 8):
+			for dx in (-16, 0, 16):
+				out.append(((sp[0] + dx, sp[1] - dy), dist_to_cam(x, y)))
+	return out
+
+
+def ring(cx, cy, r, n=48):
+	return [(cx + r * math.cos(2 * math.pi * k / n), cy + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
+
+
+def in_convex(p, poly):
+	sign = 0
+	for i in range(len(poly)):
+		a, b = poly[i], poly[(i + 1) % len(poly)]
+		c = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+		if c:
+			if sign and (c > 0) != (sign > 0):
+				return False
+			sign = c
+	return True
+
+
+def occludes(l, h, d):
+	pts = []
+	for x, y in footprint(l):
+		for z in (0, h):
+			q_ = proj((x, y, z))
+			if q_ is None:
+				return True
+			pts.append(q_)
+	hl = hull(pts)
+	xs_ = [p[0] for p in hl]
+	ys_ = [p[1] for p in hl]
+	box = (min(xs_) - 10, min(ys_) - 10, max(xs_) + 10, max(ys_) + 10)
+	for sp, sd in SAMPLES:
+		if sd < d + 30:
+			continue  # the overlay is nearer than the building
+		if not (box[0] < sp[0] < box[2] and box[1] < sp[1] < box[3]):
+			continue
+		for ox, oy in ((0, 0), (9, 0), (-9, 0), (0, 9), (0, -9)):
+			if in_convex((sp[0] + ox, sp[1] + oy), hl):
+				return True
+	return False
+
+
 def overlaps(a, b):
 	return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
 
 
+SAMPLES = _samples()
 buildings = []
 for l in lots:
 	cx, cy = (l[0] + l[2]) / 2, (l[1] + l[3]) / 2
@@ -605,13 +680,10 @@ for l in lots:
 		continue
 	h = height_for(*l)
 	d = dist_to_cam(cx, cy, h / 2)
-	# keep the route, the polygon and the buffer in view
-	for box, bd in ((ACTION, ACTION_DIST), (BUF_BOX, dist_to_cam(*BUFFER[:2]))):
-		while d < bd + 40 and h > 12:
-			bs = box_screen(l, h)
-			if bs is None or not overlaps(bs, box):
-				break
-			h *= 0.7
+	# keep the route, the pins, the polygon and the buffer in view: a tower
+	# may stand beside them, never in front of them
+	while h > 12 and occludes(l, h, d):
+		h *= 0.75
 	bs = box_screen(l, h)
 	if bs is None or not overlaps(bs, (-60, -60, W + 60, H + 60)):
 		continue
@@ -634,23 +706,6 @@ def shade(normal, d, top=False):
 		# lam for a wall runs 0 (away from the sun) to cos(SUN_EL) (facing it)
 		col = mix(SHADE, LIT, min(1.0, lam / math.cos(SUN_EL)) ** 0.8)
 	return mix(col, HAZE, haze_t(d))
-
-
-def hull(points):
-	def cr(o, a, b):
-		return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
-	points = sorted(set(points))
-	lower, upper = [], []
-	for p in points:
-		while len(lower) >= 2 and cr(lower[-2], lower[-1], p) <= 0:
-			lower.pop()
-		lower.append(p)
-	for p in reversed(points):
-		while len(upper) >= 2 and cr(upper[-2], upper[-1], p) <= 0:
-			upper.pop()
-		upper.append(p)
-	return lower[:-1] + upper[:-1]
 
 
 SUN_H = (SUN[0] / math.cos(SUN_EL), SUN[1] / math.cos(SUN_EL))
@@ -797,10 +852,6 @@ def screen_path(pts, closed=False):
 	return 'M' + 'L'.join('%.1f %.1f' % p for p in pr) + ('Z' if closed else '')
 
 
-def ring(cx, cy, r, n=48):
-	return [(cx + r * math.cos(2 * math.pi * k / n), cy + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
-
-
 def scale_at(x, y):
 	_, ex, ey = jacobian(x, y)
 	return math.sqrt(abs(ex[0] * ey[1] - ex[1] * ey[0]))
@@ -849,7 +900,7 @@ scene = {
 
 print('camera', [round(c) for c in CAM], 'target', [round(c) for c in TARGET])
 print('buildings', len(buildings), 'per band', {k: len(v) for k, v in faces_by_band.items()})
-print('pins', scene['pins'], 'action', [round(c) for c in ACTION])
+print('pins', scene['pins'])
 
 # --------------------------------------------------------------------------
 # Optional raster preview (Pillow), for checking the camera without a browser
