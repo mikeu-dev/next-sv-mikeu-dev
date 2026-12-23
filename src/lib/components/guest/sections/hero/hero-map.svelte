@@ -50,7 +50,37 @@
 	// shadows and the four building layers. Re-run it after changing the scene.
 	const { tiles, buffer, pins, polyVerts, polyScale } = scene;
 	const { route: ROUTE, poly: POLY, routeScale: rs } = scene;
+	const { traffic, river } = scene;
+	const bk = river.boatScale;
 	const BUILDINGS = [1, 2, 3, 4];
+	// y and width in % of the frame; negative delays spread them out at load
+	const CLOUDS = [
+		{ y: 6, w: 34, dur: 95, delay: -20 },
+		{ y: 38, w: 26, dur: 120, delay: -75 },
+		{ y: 62, w: 40, dur: 140, delay: -10 }
+	];
+	const FLOCKS = [
+		{
+			d: 'M-80 260C300 200 620 300 900 230S1300 150 1540 190',
+			delay: 1,
+			birds: [
+				[0, 0, 1],
+				[-16, -10, 0.8],
+				[-18, 12, 0.85],
+				[-34, -4, 0.7],
+				[-30, 22, 0.7]
+			]
+		},
+		{
+			d: 'M1540 520C1200 470 980 560 700 500S260 430 -80 470',
+			delay: 9,
+			birds: [
+				[0, 0, 0.75],
+				[-14, 9, 0.65],
+				[-12, -9, 0.6]
+			]
+		}
+	];
 	const crop = $derived(`left: ${focusX}%; transform: translateX(-${focusX}%)`);
 </script>
 
@@ -76,6 +106,65 @@
 	<!-- The overlays share the basemap's crop, so they stay on it on phones too. -->
 	<div class="map-art absolute inset-y-0 aspect-[1440/900] h-full min-w-full" style={crop}>
 		<svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" class="block size-full">
+			<!-- City life on the ground: the current, boats, traffic. Buildings
+			     in front hide them, as they would from up here. -->
+			{#each river.flow as d, i (i)}
+				<path
+					class="hero-flow"
+					style="animation-duration: {7 + i * 1.5}s"
+					{d}
+					fill="none"
+					stroke="#fff"
+					stroke-width="1.6"
+					stroke-linecap="round"
+					stroke-dasharray="14 34"
+					opacity=".55"
+				/>
+			{/each}
+			{#each river.boats as b, i (i)}
+				<g
+					class="hero-boat {b.back ? 'is-back' : ''}"
+					style="offset-path: path('{b.d}'); animation-duration: {b.dur}s; animation-delay: {b.delay}s"
+				>
+					<path
+						d="M{-10 * bk} 0L{-46 * bk} {-11 * bk}M{-10 * bk} 0L{-46 * bk} {11 * bk}"
+						stroke="#fff"
+						stroke-width={1.6 * bk}
+						opacity=".7"
+					/>
+					<path
+						d="M{-11 * bk} {-4 * bk}H{6 * bk}Q{13 * bk} 0 {6 * bk} {4 * bk}H{-11 * bk}Z"
+						fill={b.c}
+						stroke="#5B6570"
+						stroke-width={0.6 * bk}
+					/>
+					<rect
+						x={-7 * bk}
+						y={-2.2 * bk}
+						width={7 * bk}
+						height={4.4 * bk}
+						rx={bk}
+						fill="#F7F6F2"
+						stroke="#5B6570"
+						stroke-width={0.5 * bk}
+					/>
+				</g>
+			{/each}
+			{#each traffic as car, i (i)}
+				<rect
+					class="hero-traffic"
+					style="offset-path: path('{car.d}'); animation-duration: {car.dur}s; animation-delay: {car.delay}s"
+					x={-car.w / 2}
+					y={-car.h / 2}
+					width={car.w}
+					height={car.h}
+					rx={car.h / 3}
+					fill={car.c}
+					stroke="#4A4F57"
+					stroke-opacity=".45"
+					stroke-width=".6"
+				/>
+			{/each}
 			{#if layers.buffer}
 				{#each [0, 1, 2] as i (i)}
 					<path
@@ -169,6 +258,14 @@
 			{/each}
 		</svg>
 	</div>
+	<!-- Shadows of the clouds drifting below the camera, on the ground. -->
+	<div class="absolute inset-0 overflow-hidden">
+		{#each CLOUDS as c, i (i)}
+			<div class="hero-drift" style="animation-duration: {c.dur}s; animation-delay: {c.delay}s">
+				<div class="hero-cloud-shadow" style="top: {c.y + 14}%; width: {c.w}%"></div>
+			</div>
+		{/each}
+	</div>
 	{#if layers.buildings}
 		{#each BUILDINGS as n (n)}
 			<img
@@ -182,6 +279,37 @@
 			/>
 		{/each}
 	{/if}
+	<!-- Wind at our height: clouds and birds pass between the camera and the
+	     city, which is what makes it read as a view from above. -->
+	<div class="absolute inset-0 overflow-hidden">
+		{#each CLOUDS as c, i (i)}
+			<div class="hero-drift" style="animation-duration: {c.dur}s; animation-delay: {c.delay}s">
+				<div class="hero-cloud" style="top: {c.y}%; width: {c.w}%"></div>
+			</div>
+		{/each}
+		<svg
+			viewBox="0 0 1440 900"
+			preserveAspectRatio="xMidYMid slice"
+			class="absolute inset-0 block size-full"
+		>
+			{#each FLOCKS as f, i (i)}
+				<g class="hero-flock" style="offset-path: path('{f.d}'); animation-delay: {f.delay}s">
+					{#each f.birds as [bx, by, bs], j (j)}
+						<path
+							class="hero-bird"
+							style="animation-delay: {j * 0.13}s"
+							transform="translate({bx} {by}) scale({bs})"
+							d="M-7 0Q-3.5-4 0 0Q3.5-4 7 0"
+							fill="none"
+							stroke="#3F4148"
+							stroke-width="1.6"
+							stroke-linecap="round"
+						/>
+					{/each}
+				</g>
+			{/each}
+		</svg>
+	</div>
 	<!-- Golden-hour air over the buildings: sun glow, far haze, vignette. -->
 	<div class="hero-air absolute inset-0"></div>
 	{#if layers.route}
@@ -227,6 +355,83 @@
 			radial-gradient(60% 55% at 8% 0%, rgb(240 145 92 / 0.16), transparent 70%),
 			linear-gradient(to bottom, #11141799, #11141726 28%, transparent 46%),
 			radial-gradient(120% 90% at 55% 55%, transparent 55%, rgb(0 0 0 / 0.35));
+	}
+	.hero-flow {
+		animation: flow linear infinite;
+	}
+	.hero-boat,
+	.hero-traffic {
+		offset-rotate: auto;
+		animation: travel linear infinite;
+	}
+	.hero-boat.is-back {
+		offset-rotate: auto 180deg;
+		animation-direction: reverse;
+	}
+	.hero-drift {
+		position: absolute;
+		inset: 0;
+		animation: drift linear infinite;
+	}
+	.hero-cloud,
+	.hero-cloud-shadow {
+		position: absolute;
+		left: 0;
+		aspect-ratio: 5 / 2;
+	}
+	.hero-cloud {
+		background:
+			radial-gradient(35% 45% at 30% 60%, rgb(255 255 255 / 0.85), transparent 70%),
+			radial-gradient(30% 50% at 55% 45%, rgb(255 255 255 / 0.9), transparent 70%),
+			radial-gradient(28% 40% at 75% 62%, rgb(255 252 246 / 0.8), transparent 70%),
+			radial-gradient(50% 35% at 50% 75%, rgb(255 244 228 / 0.55), transparent 75%);
+		filter: blur(6px);
+		opacity: 0.75;
+	}
+	.hero-cloud-shadow {
+		background: radial-gradient(48% 42% at 52% 60%, rgb(70 58 44 / 0.16), transparent 72%);
+		transform: translateX(14%);
+	}
+	:global(.dark) .hero-cloud {
+		opacity: 0.18;
+	}
+	:global(.dark) .hero-cloud-shadow {
+		opacity: 0.6;
+	}
+	.hero-flock {
+		offset-rotate: 0deg;
+		animation: travel 26s linear infinite;
+	}
+	.hero-bird {
+		transform-box: fill-box;
+		transform-origin: center;
+		animation: flap 0.9s ease-in-out infinite alternate;
+	}
+	@keyframes flow {
+		to {
+			stroke-dashoffset: -96;
+		}
+	}
+	@keyframes travel {
+		from {
+			offset-distance: 0%;
+		}
+		to {
+			offset-distance: 100%;
+		}
+	}
+	@keyframes drift {
+		from {
+			transform: translateX(-45%);
+		}
+		to {
+			transform: translateX(105%);
+		}
+	}
+	@keyframes flap {
+		to {
+			scale: 1 0.35;
+		}
 	}
 	.map-shade {
 		animation: shade-in 1.6s ease 1.2s both;
@@ -318,8 +523,19 @@
 		.hero-tile {
 			display: none;
 		}
-		.map-shade {
+		.map-shade,
+		.hero-flow,
+		.hero-drift,
+		.hero-bird {
 			animation: none;
+		}
+		.hero-traffic,
+		.hero-flock {
+			display: none;
+		}
+		.hero-boat {
+			animation: none;
+			offset-distance: 40%;
 		}
 		.hero-car,
 		.hero-pline,

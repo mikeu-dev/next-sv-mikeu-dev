@@ -878,6 +878,124 @@ for col in range(8):
 
 import hashlib
 
+
+# --------------------------------------------------------------------------
+# Life: traffic on the streets, boats and current on the river
+# --------------------------------------------------------------------------
+rnd = random.Random(2412)
+
+
+def clip_screen_line(a, b):
+	"""Ground segment -> screen segment, clipped to the near plane and frame."""
+	ca, cb = to_cam((a[0], a[1], 0)), to_cam((b[0], b[1], 0))
+	if ca[2] <= NEAR and cb[2] <= NEAR:
+		return None
+	if ca[2] <= NEAR or cb[2] <= NEAR:
+		t = (NEAR + 1 - ca[2]) / (cb[2] - ca[2])
+		cm = tuple(ca[k] + (cb[k] - ca[k]) * t for k in range(3))
+		if ca[2] <= NEAR:
+			ca = cm
+		else:
+			cb = cm
+	p, q = proj_cam(ca), proj_cam(cb)
+	# Liang-Barsky against the frame (with a margin so cars enter from outside)
+	m = 40
+	t0, t1 = 0.0, 1.0
+	dx_, dy_ = q[0] - p[0], q[1] - p[1]
+	for pk, qk in ((-dx_, p[0] + m), (dx_, W + m - p[0]), (-dy_, p[1] + m), (dy_, H + m - p[1])):
+		if pk == 0:
+			if qk < 0:
+				return None
+			continue
+		r = qk / pk
+		if pk < 0:
+			t0 = max(t0, r)
+		else:
+			t1 = min(t1, r)
+	if t0 >= t1:
+		return None
+	return (
+		(p[0] + dx_ * t0, p[1] + dy_ * t0),
+		(p[0] + dx_ * t1, p[1] + dy_ * t1),
+		(a[0] + (b[0] - a[0]) * (t0 + t1) / 2, a[1] + (b[1] - a[1]) * (t0 + t1) / 2)
+	)
+
+
+# merge the street pieces into whole streets
+_streets = {}
+for seg in SEGMENTS:
+	for a, b in zip(seg, seg[1:]):
+		if a[0] == b[0]:
+			key, lo, hi = ('v', a[0]), min(a[1], b[1]), max(a[1], b[1])
+		elif a[1] == b[1]:
+			key, lo, hi = ('h', a[1]), min(a[0], b[0]), max(a[0], b[0])
+		else:
+			continue
+		_streets.setdefault(key, []).append((lo, hi))
+streets = []
+for (o, c), spans in _streets.items():
+	spans.sort()
+	cur = list(spans[0])
+	for lo, hi in spans[1:] + [(1e9, 1e9)]:
+		if lo <= cur[1] + 1:
+			cur[1] = max(cur[1], hi)
+			continue
+		a, b = ((c, cur[0]), (c, cur[1])) if o == 'v' else ((cur[0], c), (cur[1], c))
+		r = clip_screen_line(a, b)
+		if r and math.dist(r[0], r[1]) > 220:
+			streets.append((r, o))
+		cur = [lo, hi]
+
+CAR_COLOURS = ['#FFFFFF', '#FFFFFF', '#F4F1EA', '#E0662B', '#2B4C80', '#F2C14E', '#9AA3AD', '#C7453B']
+traffic = []
+rnd.shuffle(streets)
+for (p, q, mid), o in streets[:22]:
+	sc = scale_at(*mid)
+	if sc < 0.25:
+		continue
+	length = math.dist(p, q)
+	for k in range(rnd.choice((1, 2, 2, 3))):
+		back = rnd.random() < 0.5
+		# keep right: offset each direction to its own side of the street
+		nx, ny = -(q[1] - p[1]) / length, (q[0] - p[0]) / length
+		off = 1.6 * sc * (1 if back else -1)
+		a2 = (p[0] + nx * off, p[1] + ny * off)
+		b2 = (q[0] + nx * off, q[1] + ny * off)
+		traffic.append({
+			'd': 'M%.0f %.0fL%.0f %.0f' % (a2 + b2) if not back else 'M%.0f %.0fL%.0f %.0f' % (b2 + a2),
+			'w': round(7.5 * sc, 1),
+			'h': round(3.8 * sc, 1),
+			'c': rnd.choice(CAR_COLOURS),
+			'dur': round(length / rnd.uniform(38, 70), 1),
+			'delay': round(-rnd.uniform(0, 30), 1)
+		})
+
+
+def lane(offset, a=0, b=None):
+	pts = RIVER[a:b]
+	out = []
+	for i, p in enumerate(pts):
+		u = pts[max(0, i - 1)]
+		v = pts[min(len(pts) - 1, i + 1)]
+		tx, ty = v[0] - u[0], v[1] - u[1]
+		l = math.hypot(tx, ty) or 1
+		q = proj((p[0] - ty / l * offset, p[1] + tx / l * offset, 0))
+		if q and -200 < q[0] < W + 200 and -200 < q[1] < H + 200:
+			out.append(q)
+	return 'M' + 'L'.join('%.0f %.0f' % q for q in out)
+
+
+rs_ = scale_at(*RIVER[len(RIVER) // 2])
+river_life = {
+	'flow': [lane(o) for o in (-13, -4, 6, 14)],
+	'boats': [
+		{'d': lane(-8), 'dur': 46, 'delay': -6, 'back': False, 'c': '#FFFFFF'},
+		{'d': lane(9), 'dur': 58, 'delay': -31, 'back': True, 'c': '#E9C46F'},
+		{'d': lane(-2), 'dur': 72, 'delay': -50, 'back': False, 'c': '#C7453B'}
+	],
+	'boatScale': round(max(0.5, rs_), 2)
+}
+
 _h = hashlib.sha1()
 for name in ['hero-shadows.svg'] + [f'hero-buildings-{n}.svg' for n in range(1, 5)]:
 	_h.update((ROOT / 'static/images/map' / name).read_bytes())
@@ -902,13 +1020,15 @@ scene = {
 		{'l': 'A', 'at': [round(c, 1) for c in proj((723, 1459, 0))]},
 		{'l': 'B', 'at': [round(c, 1) for c in proj((1299, 1652, 0))]}
 	],
-	'tiles': tiles
+	'tiles': tiles,
+	'traffic': traffic,
+	'river': river_life
 }
 (ROOT / 'src/lib/components/guest/sections/hero/hero-scene.json').write_text(json.dumps(scene, separators=(',', ':')))
 
 print('camera', [round(c) for c in CAM], 'target', [round(c) for c in TARGET])
 print('buildings', len(buildings), 'per band', {k: len(v) for k, v in faces_by_band.items()})
-print('pins', scene['pins'])
+print('pins', scene['pins'], 'cars', len(traffic), 'streets', len(streets))
 
 # --------------------------------------------------------------------------
 # Optional raster preview (Pillow), for checking the camera without a browser
