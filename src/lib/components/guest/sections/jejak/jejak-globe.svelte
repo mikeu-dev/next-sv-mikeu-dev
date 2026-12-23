@@ -197,17 +197,17 @@
 			const id = `fp:${f.id}`;
 			const selected = f.id === selectedId;
 			// A dot marks every note's point; its balloon (HTML, below) shows the text.
+			// Both use the same world position, so the dot stays at the foot of the
+			// balloon's stem. (Clamping the dot to the ground on its own put it on
+			// buildings or on finer terrain than the balloon used, and they drifted apart.)
 			const entity =
 				notes.entities.getById(id) ??
 				notes.entities.add({
 					id,
-					position: C.Cartesian3.fromDegrees(f.lon, f.lat, hasTerrain ? 0 : 1),
+					position: new C.CallbackProperty(() => noteAnchor(f), false),
 					point: {
 						outlineColor: C.Color.WHITE,
 						outlineWidth: 2.5,
-						heightReference: hasTerrain
-							? C.HeightReference.CLAMP_TO_GROUND
-							: C.HeightReference.NONE,
 						disableDepthTestDistance: Number.POSITIVE_INFINITY
 					}
 				});
@@ -438,6 +438,11 @@
 			const toWindow = (s: CesiumNS, at: CesiumNS, out: CesiumNS) =>
 				s.cartesianToCanvasCoordinates(at, out);
 			const scratch = new C.Cartesian2();
+			// Terrain arrives coarse first. Once every tile in view has loaded, read
+			// the notes' ground height again so dot and balloon sit on the real ground.
+			scene.globe.tileLoadProgressEvent.addEventListener((queued: number) => {
+				if (queued === 0) noteAnchors.clear();
+			});
 			scene.preRender.addEventListener(() => {
 				const camPos = viewer.camera.positionWC;
 				const placeBoxes: [number, number, number, number][] = [];
