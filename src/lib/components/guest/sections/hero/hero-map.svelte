@@ -4,11 +4,13 @@
 
 <script lang="ts">
 	import basemapSvg from '#lib/assets/scenes/hero-basemap.svg?raw';
+	import scene from './hero-scene.json';
 
 	/**
-	 * The home hero's isometric city: basemap, vector tiles that load and fade,
-	 * analysis layers (buffer rings, A→B route with a moving vehicle, a polygon
-	 * being digitised) and 3D buildings rising in.
+	 * The home hero's city, seen from high between the towers at golden hour:
+	 * basemap, vector tiles that load and fade, analysis layers (buffer rings,
+	 * A→B route with a moving vehicle, a polygon being digitised), long cast
+	 * shadows and 3D buildings rising in.
 	 */
 	let {
 		layers,
@@ -34,41 +36,20 @@
 	// The basemap is inlined rather than an <img>: it then paints with the
 	// HTML (no request, no image decode) and, not being an image, is no longer
 	// the page's LCP element — on phones it was, with ~1.2 s of render delay.
-	// Its one id gets a per-instance suffix (the hero renders two maps).
+	// Its ids get a per-instance suffix (the hero renders two maps).
 	const uid = $props.id();
 	const basemap = basemapSvg
 		// size attributes of the root <svg> only; the inner rects keep theirs
 		.replace(/^<svg([^>]*?)\swidth="\d+"\sheight="\d+"/, '<svg$1')
 		.replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" class="block size-full" ')
-		.replaceAll('river3', `river3-${uid}`);
+		.replaceAll('river3', `river3-${uid}`)
+		.replaceAll('hero-haze', `hero-haze-${uid}`);
 
-	// Vector tiles that "load" and fade out on first paint ----------------
-	// Pre-computed (deterministic) so SSR and hydration match.
-	const tiles: { x: number; y: number; label: string; delay: number }[] = [];
-	for (let col = 0; col < 8; col++) {
-		for (let row = 0; row < 9; row++) {
-			const x = col * 256;
-			const y = row * 256;
-			// Fan out from the map centre (≈ col 4, row 3).
-			const d = Math.hypot(col - 4, row - 3.2);
-			tiles.push({
-				x,
-				y,
-				label: `16/${52326 + col}/${33966 + row}`,
-				delay: +(0.1 + d * 0.16).toFixed(2)
-			});
-		}
-	}
-
-	const MAP_TRANSFORM = 'matrix(0.93969 -0.20521 0.34202 0.56382 -489.65 112.44)';
-	const ROUTE = 'M723 1459 L999 1459 L999 1652 L1299 1652';
-	const POLY = 'M1025 1335 L1183 1340 L1202 1462 L1041 1465Z';
-	const POLY_VERTS = [
-		[1025, 1335],
-		[1183, 1340],
-		[1202, 1462],
-		[1041, 1465]
-	];
+	// Everything below is pre-projected through the hero's camera by
+	// scripts/hero-scene/generate.py, which also draws the basemap, the cast
+	// shadows and the four building layers. Re-run it after changing the scene.
+	const { tiles, buffer, pins, polyVerts, polyScale } = scene;
+	const { route: ROUTE, poly: POLY, routeScale: rs } = scene;
 	const BUILDINGS = [1, 2, 3, 4];
 </script>
 
@@ -85,117 +66,111 @@
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- static asset from the repo -->
 		{@html basemap}
 	</div>
+	{#if layers.buildings}
+		<img
+			src="/images/map/hero-shadows.svg"
+			alt=""
+			loading={rise ? 'lazy' : 'eager'}
+			decoding="async"
+			class="map-art {rise ? 'map-shade' : ''} absolute inset-0 block size-full object-cover {fit}"
+		/>
+	{/if}
 	<svg
 		viewBox="0 0 1440 900"
 		preserveAspectRatio="xMidYMid slice"
 		class="map-art absolute inset-0 block size-full"
 	>
-		<g transform={MAP_TRANSFORM}>
-			{#if layers.buffer}
-				{#each [0, 1, 2] as i (i)}
-					<circle
-						class="map-buf"
-						style="animation-delay: {i}s"
-						cx="1617"
-						cy="761"
-						r="190"
-						fill="var(--primary)"
-						fill-opacity=".10"
-						stroke="var(--primary)"
-						stroke-width="3"
-					/>
-				{/each}
-				<circle
-					cx="1617"
-					cy="761"
-					r="70"
-					fill="none"
+		{#if layers.buffer}
+			{#each [0, 1, 2] as i (i)}
+				<path
+					class="map-buf"
+					style="animation-delay: {i}s"
+					d={buffer.outer}
+					fill="var(--primary)"
+					fill-opacity=".10"
 					stroke="var(--primary)"
-					stroke-width="3"
-					stroke-dasharray="10 8"
+					stroke-width="2"
 				/>
-				<circle cx="1617" cy="761" r="12" fill="var(--primary)" stroke="#fff" stroke-width="5" />
-			{/if}
-			{#if layers.route}
-				<path
-					d={ROUTE}
-					fill="none"
-					stroke="#fff"
-					stroke-width="22"
-					stroke-linejoin="round"
-					stroke-linecap="round"
-				/>
-				<path
-					d={ROUTE}
-					fill="none"
-					stroke="var(--route)"
-					stroke-width="12"
-					stroke-linejoin="round"
-					stroke-linecap="round"
-				/>
-				<path
-					class="map-flow-dots"
-					d={ROUTE}
-					fill="none"
-					stroke="#fff"
-					stroke-width="4"
-					stroke-linecap="round"
-				/>
-				<circle
-					class="hero-car"
-					r="16"
-					fill="#D9733A"
-					stroke="#fff"
-					stroke-width="6"
-					style="offset-path: path('{ROUTE}')"
-				/>
-			{/if}
-			{#if layers.poly}
-				<path class="hero-pfill" d={POLY} fill="var(--primary)" fill-opacity=".18" />
-				<path
-					class="hero-pline"
-					pathLength="1"
-					d={POLY}
-					fill="none"
-					stroke="var(--primary)"
-					stroke-width="5"
-					stroke-linejoin="round"
-				/>
-				{#each POLY_VERTS as [cx, cy], i (i)}
-					<circle
-						class="hero-vtx"
-						style="animation-delay: {i * 0.5}s"
-						{cx}
-						{cy}
-						r="11"
-						fill="#fff"
-						stroke="var(--primary)"
-						stroke-width="5"
-					/>
-				{/each}
-			{/if}
-			{#each tiles as t (t.label)}
-				<g class="hero-tile" style="animation-delay: {t.delay}s">
-					<rect x={t.x} y={t.y} width="256" height="256" fill="#F2EFE9" />
-					<rect
-						x={t.x + 2}
-						y={t.y + 2}
-						width="252"
-						height="252"
-						fill="none"
-						stroke="#B9B0A0"
-						stroke-dasharray="6 6"
-					/>
-					<text
-						x={t.x + 14}
-						y={t.y + 30}
-						font-family="JetBrains Mono, monospace"
-						font-size="17"
-						fill="#8A7F6C">{t.label}</text
-					>
-				</g>
 			{/each}
-		</g>
+			<path
+				d={buffer.inner}
+				fill="none"
+				stroke="var(--primary)"
+				stroke-width="2"
+				stroke-dasharray="7 6"
+			/>
+			<path d={buffer.ring} fill="var(--primary)" stroke="#fff" stroke-width="3.5" />
+		{/if}
+		{#if layers.route}
+			<path
+				d={ROUTE}
+				fill="none"
+				stroke="#fff"
+				stroke-width={22 * rs}
+				stroke-linejoin="round"
+				stroke-linecap="round"
+			/>
+			<path
+				d={ROUTE}
+				fill="none"
+				stroke="var(--route)"
+				stroke-width={12 * rs}
+				stroke-linejoin="round"
+				stroke-linecap="round"
+			/>
+			<path
+				class="map-flow-dots"
+				d={ROUTE}
+				fill="none"
+				stroke="#fff"
+				stroke-width={4 * rs}
+				stroke-linecap="round"
+			/>
+			<circle
+				class="hero-car"
+				r={15 * rs}
+				fill="#D9733A"
+				stroke="#fff"
+				stroke-width={5 * rs}
+				style="offset-path: path('{ROUTE}')"
+			/>
+		{/if}
+		{#if layers.poly}
+			<path class="hero-pfill" d={POLY} fill="var(--primary)" fill-opacity=".18" />
+			<path
+				class="hero-pline"
+				pathLength="1"
+				d={POLY}
+				fill="none"
+				stroke="var(--primary)"
+				stroke-width={5 * polyScale}
+				stroke-linejoin="round"
+			/>
+			{#each polyVerts as [cx, cy], i (i)}
+				<circle
+					class="hero-vtx"
+					style="animation-delay: {i * 0.5}s"
+					{cx}
+					{cy}
+					r={11 * polyScale}
+					fill="#fff"
+					stroke="var(--primary)"
+					stroke-width={5 * polyScale}
+				/>
+			{/each}
+		{/if}
+		{#each tiles as t (t.label)}
+			<g class="hero-tile" style="animation-delay: {t.delay}s">
+				<path d={t.d} fill="#F2EFE9" />
+				<path d={t.inner} fill="none" stroke="#B9B0A0" stroke-dasharray="6 6" />
+				<text
+					transform="matrix({t.m})"
+					font-family="JetBrains Mono, monospace"
+					font-size="17"
+					fill="#8A7F6C">{t.label}</text
+				>
+			</g>
+		{/each}
 	</svg>
 	{#if layers.buildings}
 		{#each BUILDINGS as n (n)}
@@ -210,18 +185,23 @@
 			/>
 		{/each}
 	{/if}
+	<!-- Golden-hour air: warm glow where the sun sits, haze over the far city,
+	     a soft vignette. Above the buildings, under the pins. -->
+	<div class="hero-air absolute inset-0"></div>
 	{#if layers.route}
 		<svg
 			viewBox="0 0 1440 900"
 			preserveAspectRatio="xMidYMid slice"
 			class="absolute inset-0 block size-full"
 		>
-			{#each [{ x: 672, y: 741, l: 'A', c: 'var(--route)' }, { x: 1279, y: 731, l: 'B', c: 'var(--primary)' }] as p (p.l)}
-				<g transform="translate({p.x} {p.y})">
+			{#each pins as p, i (p.l)}
+				<g
+					transform="translate({p.at[0] - 17} {p.at[1] - 45})"
+					fill={i ? 'var(--primary)' : 'var(--route)'}
+				>
 					<g class="map-drop" style="animation-delay: 2.4s">
 						<path
 							d="M17 1C8.2 1 1 7.9 1 16.6 1 28.2 17 45 17 45s16-16.8 16-28.4C33 7.9 25.8 1 17 1z"
-							fill={p.c}
 							stroke="#fff"
 							stroke-width="2.5"
 						/>
@@ -242,6 +222,26 @@
 </div>
 
 <style>
+	.hero-air {
+		background:
+			radial-gradient(60% 55% at 8% 0%, rgb(255 196 128 / 0.32), transparent 70%),
+			linear-gradient(to bottom, rgb(236 230 220 / 0.55), rgb(236 230 220 / 0.12) 28%, transparent 46%),
+			radial-gradient(120% 90% at 55% 55%, transparent 58%, rgb(60 48 36 / 0.16));
+	}
+	:global(.dark) .hero-air {
+		background:
+			radial-gradient(60% 55% at 8% 0%, rgb(240 145 92 / 0.16), transparent 70%),
+			linear-gradient(to bottom, rgb(17 20 23 / 0.6), rgb(17 20 23 / 0.15) 28%, transparent 46%),
+			radial-gradient(120% 90% at 55% 55%, transparent 55%, rgb(0 0 0 / 0.35));
+	}
+	.map-shade {
+		animation: shade-in 1.6s ease 1.2s both;
+	}
+	@keyframes shade-in {
+		from {
+			opacity: 0;
+		}
+	}
 	.hero-tile {
 		animation: tileout 0.7s ease both;
 	}
@@ -323,6 +323,9 @@
 	@media (prefers-reduced-motion: reduce) {
 		.hero-tile {
 			display: none;
+		}
+		.map-shade {
+			animation: none;
 		}
 		.hero-car,
 		.hero-pline,

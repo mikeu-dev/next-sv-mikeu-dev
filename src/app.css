@@ -573,7 +573,7 @@
 /* Raster-free basemap art: dim it at night instead of shipping a second set. */
 /* The design mutes the basemap so panels and data read first. */
 .map-mute {
-	filter: saturate(0.62) contrast(0.97) brightness(1.02);
+	filter: saturate(0.82) contrast(0.98) brightness(1.02);
 }
 
 .dark .map-art {
