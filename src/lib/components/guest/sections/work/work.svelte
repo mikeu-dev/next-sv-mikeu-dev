@@ -105,7 +105,7 @@
 							<span
 								class="ms flex size-[42px] flex-none items-center justify-center {on
 									? `${leafSm(i + 1)} bg-primary text-primary-foreground`
-									: `${leafSm(i)} bg-well text-route`}"
+									: `${leafSm(i)} bg-well text-route-ink`}"
 							>
 								<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
 									<path
@@ -180,6 +180,8 @@
 								src="/images/map/flat-basemap.svg"
 								alt=""
 								aria-hidden="true"
+								loading="lazy"
+								decoding="async"
 								class="map-art map-mute absolute inset-0 block size-full"
 							/>
 							{#each layerProjects as p, i (p.project.id)}

@@ -310,13 +310,17 @@
 			<p class="mph m-0 text-lg font-extrabold text-muted-foreground" style={reveal(1)}>
 				{m.gis_hero_hello()}
 			</p>
-			<h1
+			<!-- The page's one <h1> is in the mobile hero below (both are in the HTML);
+			     this desktop copy is a level-1 heading for assistive tech only. -->
+			<p
+				role="heading"
+				aria-level="1"
 				class="mph m-0 leading-[1.04] font-black tracking-[-0.03em]"
 				style="{reveal(2)}; font-size: {L.h1Size}px"
 			>
 				{m.gis_hero_title_a()} <span class="text-primary">{m.gis_hero_title_em()}</span>
 				{m.gis_hero_title_b()}
-			</h1>
+			</p>
 			<p class="mph m-0 text-[17px] leading-relaxed text-ink-soft" style={reveal(3)}>
 				{m.gis_hero_lead()}
 			</p>
@@ -432,7 +436,7 @@
 			onclick={() => (rightOpen = !rightOpen)}
 			aria-label={rightOpen ? m.gis_hero_collapse_layers() : m.gis_hero_open_layers()}
 			aria-expanded={rightOpen}
-			class="flex h-8 w-11 items-center justify-center rounded-leaf-sm-r transition-colors duration-300 {rightOpen
+			class="flex size-11 items-center justify-center rounded-leaf-sm-r transition-colors duration-300 {rightOpen
 				? 'bg-well text-foreground'
 				: 'bg-primary text-primary-foreground'}"
 		>

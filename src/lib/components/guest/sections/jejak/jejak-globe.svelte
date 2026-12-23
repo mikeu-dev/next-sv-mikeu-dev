@@ -5,7 +5,8 @@
 <script lang="ts">
 	/**
 	 * Cesium 3D map of Purwakarta for the Jejak guestbook: highlighted places
-	 * (introduction to the town), visitor notes as clustered pins, and picking a
+	 * (introduction to the town), visitor notes as dots with balloons that make
+	 * room for each other (see placeNoteBalloons), and picking a
 	 * point for a new note. Nothing here reads the visitor's location.
 	 *
 	 * With a Cesium ion token: world terrain + OSM 3D buildings. Without one (or
@@ -428,11 +429,13 @@
 			notes = new C.CustomDataSource('jejak');
 			await viewer.dataSources.add(notes);
 
-			// Labels for the highlighted places follow the camera
-			const toWindow =
-				C.SceneTransforms.worldToWindowCoordinates || C.SceneTransforms.wgs84ToWindowCoordinates;
+			// Labels for the highlighted places follow the camera. As in Cesium's
+			// html-overlays example: placed in preRender (same frame as the globe,
+			// no one-frame lag) from canvas coordinates.
+			const toWindow = (s: CesiumNS, at: CesiumNS, out: CesiumNS) =>
+				s.cartesianToCanvasCoordinates(at, out);
 			const scratch = new C.Cartesian2();
-			scene.postRender.addEventListener(() => {
+			scene.preRender.addEventListener(() => {
 				const camPos = viewer.camera.positionWC;
 				const placeBoxes: [number, number, number, number][] = [];
 				anchors.forEach((anchor, i) => {
@@ -836,7 +839,7 @@
 		font:
 			600 10.5px var(--font-mono, ui-monospace),
 			monospace;
-		color: var(--route);
+		color: var(--route-ink);
 		white-space: nowrap;
 	}
 	.nt-msg {

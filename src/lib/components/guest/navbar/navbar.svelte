@@ -48,6 +48,8 @@
 	}
 
 	const makeConfettiCannon = async () => {
+		// Decorative only: skipped for visitors who ask for reduced motion
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		confettiCannon = false;
 		await tick();
 		confettiCannon = true;
@@ -118,7 +120,7 @@
 				aria-pressed={locale === loc}
 				class={big
 					? `flex min-h-12 flex-1 items-center justify-center uppercase ${i ? 'rounded-leaf-r' : 'rounded-leaf'} ${locale === loc ? 'bg-card text-foreground shadow-[inset_0_0_0_1.5px_var(--primary)]' : 'bg-well text-muted-foreground'}`
-					: `flex h-8 items-center px-2.5 uppercase ${i ? 'rounded-[6px_12px_6px_12px]' : 'rounded-leaf-xs'} ${locale === loc ? 'bg-white/85 text-[#25272b]' : 'text-muted-foreground hover:text-foreground'}`}
+					: `flex h-11 items-center px-2.5 uppercase ${i ? 'rounded-[6px_12px_6px_12px]' : 'rounded-leaf-xs'} ${locale === loc ? 'bg-white/85 text-[#25272b]' : 'text-muted-foreground hover:text-foreground'}`}
 			>
 				{loc}
 			</button>

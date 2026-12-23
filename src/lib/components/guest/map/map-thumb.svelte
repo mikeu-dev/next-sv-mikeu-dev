@@ -39,6 +39,8 @@
 	<img
 		src="/images/map/flat-basemap.svg"
 		alt=""
+		loading="lazy"
+		decoding="async"
 		class="map-art map-mute absolute max-w-none"
 		style="width: {zoom * 100}%; height: {zoom * 100}%; left: {left}%; top: {top}%"
 	/>

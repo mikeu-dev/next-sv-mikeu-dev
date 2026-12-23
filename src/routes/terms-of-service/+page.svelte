@@ -2,19 +2,21 @@
 	import SEO from '#lib/components/seo/seo.svelte';
 	import { onMount } from 'svelte';
 	import { gsap } from 'gsap';
-	import { ScrollTrigger } from 'gsap/ScrollTrigger';
 	const lastUpdated = '7 April 2026';
 
 	onMount(() => {
-		gsap.registerPlugin(ScrollTrigger);
-		const tl = gsap.timeline();
-		tl.from('.legal-stagger', {
-			y: 20,
-			opacity: 0,
-			duration: 0.6,
-			stagger: 0.1,
-			ease: 'power2.out'
+		// Fade the sections in, unless the visitor asks for reduced motion
+		const mm = gsap.matchMedia();
+		mm.add('(prefers-reduced-motion: no-preference)', () => {
+			gsap.from('.legal-stagger', {
+				y: 20,
+				opacity: 0,
+				duration: 0.6,
+				stagger: 0.1,
+				ease: 'power2.out'
+			});
 		});
+		return () => mm.revert();
 	});
 </script>
 

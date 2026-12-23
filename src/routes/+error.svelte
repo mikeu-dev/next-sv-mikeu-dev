@@ -11,7 +11,7 @@
 		class="w-full max-w-3xl border-0 bg-linear-to-b from-gray-50 to-white text-center shadow-none dark:from-gray-900 dark:to-background"
 	>
 		<Card.Header>
-			<Card.Title class="text-3xl font-bold text-destructive">{page.status}</Card.Title>
+			<h1 class="m-0 text-3xl font-bold text-destructive">{page.status}</h1>
 			<Card.Description class="text-lg">Terjadi Kesalahan</Card.Description>
 		</Card.Header>
 		<Card.Content>
