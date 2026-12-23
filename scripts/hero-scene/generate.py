@@ -958,13 +958,13 @@ for (p, q, mid), o in streets[:22]:
 		back = rnd.random() < 0.5
 		# keep right: offset each direction to its own side of the street
 		nx, ny = -(q[1] - p[1]) / length, (q[0] - p[0]) / length
-		off = 1.6 * sc * (1 if back else -1)
+		off = 2.6 * sc * (1 if back else -1)
 		a2 = (p[0] + nx * off, p[1] + ny * off)
 		b2 = (q[0] + nx * off, q[1] + ny * off)
 		traffic.append({
 			'd': 'M%.0f %.0fL%.0f %.0f' % (a2 + b2) if not back else 'M%.0f %.0fL%.0f %.0f' % (b2 + a2),
-			'w': round(7.5 * sc, 1),
-			'h': round(3.8 * sc, 1),
+			'w': round(13 * sc, 1),
+			'h': round(6.5 * sc, 1),
 			'c': rnd.choice(CAR_COLOURS),
 			'dur': round(length / rnd.uniform(38, 70), 1),
 			'delay': round(-rnd.uniform(0, 30), 1)
@@ -993,7 +993,7 @@ river_life = {
 		{'d': lane(9), 'dur': 58, 'delay': -31, 'back': True, 'c': '#E9C46F'},
 		{'d': lane(-2), 'dur': 72, 'delay': -50, 'back': False, 'c': '#C7453B'}
 	],
-	'boatScale': round(max(0.5, rs_), 2)
+	'boatScale': round(max(1.0, rs_) * 1.7, 2)
 }
 
 _h = hashlib.sha1()

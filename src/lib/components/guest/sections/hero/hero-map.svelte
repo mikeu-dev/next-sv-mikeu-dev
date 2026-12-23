@@ -55,13 +55,14 @@
 	const BUILDINGS = [1, 2, 3, 4];
 	// y and width in % of the frame; negative delays spread them out at load
 	const CLOUDS = [
-		{ y: 6, w: 34, dur: 95, delay: -20 },
-		{ y: 38, w: 26, dur: 120, delay: -75 },
-		{ y: 62, w: 40, dur: 140, delay: -10 }
+		{ y: 4, w: 38, dur: 80, delay: -30 },
+		{ y: 30, w: 30, dur: 105, delay: -70 },
+		{ y: 52, w: 44, dur: 125, delay: -15 },
+		{ y: 70, w: 28, dur: 95, delay: -60 }
 	];
 	const FLOCKS = [
 		{
-			d: 'M-80 260C300 200 620 300 900 230S1300 150 1540 190',
+			d: 'M-80 330C300 250 620 380 900 280S1300 170 1540 210',
 			delay: 1,
 			birds: [
 				[0, 0, 1],
@@ -72,7 +73,7 @@
 			]
 		},
 		{
-			d: 'M1540 520C1200 470 980 560 700 500S260 430 -80 470',
+			d: 'M1540 600C1200 520 980 610 760 520S300 450 -80 500',
 			delay: 9,
 			birds: [
 				[0, 0, 0.75],
@@ -298,11 +299,11 @@
 						<path
 							class="hero-bird"
 							style="animation-delay: {j * 0.13}s"
-							transform="translate({bx} {by}) scale({bs})"
+							transform="translate({bx * 1.8} {by * 1.8}) scale({bs * 1.8})"
 							d="M-7 0Q-3.5-4 0 0Q3.5-4 7 0"
 							fill="none"
 							stroke="#3F4148"
-							stroke-width="1.6"
+							stroke-width="2.2"
 							stroke-linecap="round"
 						/>
 					{/each}
@@ -385,11 +386,11 @@
 			radial-gradient(30% 50% at 55% 45%, rgb(255 255 255 / 0.9), transparent 70%),
 			radial-gradient(28% 40% at 75% 62%, rgb(255 252 246 / 0.8), transparent 70%),
 			radial-gradient(50% 35% at 50% 75%, rgb(255 244 228 / 0.55), transparent 75%);
-		filter: blur(6px);
-		opacity: 0.75;
+		filter: blur(4px);
+		opacity: 0.92;
 	}
 	.hero-cloud-shadow {
-		background: radial-gradient(48% 42% at 52% 60%, rgb(70 58 44 / 0.16), transparent 72%);
+		background: radial-gradient(48% 42% at 52% 60%, rgb(70 58 44 / 0.24), transparent 72%);
 		transform: translateX(14%);
 	}
 	:global(.dark) .hero-cloud {
