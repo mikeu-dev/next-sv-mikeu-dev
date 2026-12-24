@@ -68,9 +68,14 @@ export function setupPageMotion(
 					clearProps: 'opacity'
 				});
 			};
-			if (reveals.length) {
-				gsap.set(reveals, { opacity: 0, '--rise': '36px' });
-				ScrollTrigger.batch(reveals, {
+			// Panels already on screen (only possible after a navigation) rise in
+			// once the tiles clear; the rest are revealed by the scroll.
+			const inView = reveals.filter((el) => el.getBoundingClientRect().top < fold);
+			const below = reveals.filter((el) => !inView.includes(el));
+			if (reveals.length) gsap.set(reveals, { opacity: 0, '--rise': '36px' });
+			if (inView.length) gsap.delayedCall(0.25, () => show(inView));
+			if (below.length) {
+				ScrollTrigger.batch(below, {
 					start: 'clamp(top 92%)',
 					once: true,
 					interval: 0.08,
