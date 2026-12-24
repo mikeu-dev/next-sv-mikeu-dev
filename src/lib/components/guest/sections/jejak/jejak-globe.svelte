@@ -116,6 +116,8 @@
 	let towers: CesiumNS = null;
 	/** Cesium World Terrain, the trustworthy ground height under the route */
 	let worldTerrain: CesiumNS = null;
+	/** how the last route was built (shown only through the ?jejakdebug hook) */
+	let routeInfo: Record<string, unknown> = {};
 	/**
 	 * Flythrough: the glide path sampled into points with their distance along
 	 * the path and the highlighted place near each, built once the 3D city is
@@ -396,6 +398,7 @@
 					)
 				: null;
 		let street = false;
+		routeInfo = { roads: roads.length, via: via.length, onRoads: !!onRoads };
 		if (onRoads) {
 			street = true;
 			const line = removeLoops(onRoads.path);
@@ -470,6 +473,8 @@
 			}
 		}
 		const known = (h: number | undefined): h is number => h !== undefined && Number.isFinite(h);
+		routeInfo.street = street;
+		routeInfo.tops = tops?.map((h) => (known(h) ? Math.round(h) : null));
 		let alt = lonlat.map((_, k) => {
 			const j = Math.round(k / STEP);
 			let top = -Infinity;
@@ -1181,7 +1186,16 @@
 
 			// ?jejakdebug exposes the viewer to the console for tuning
 			if (new URLSearchParams(location.search).has('jejakdebug'))
-				(window as unknown as Record<string, unknown>).__jejak = { viewer, C };
+				(window as unknown as Record<string, unknown>).__jejak = {
+					viewer,
+					C,
+					get route() {
+						return route;
+					},
+					get routeInfo() {
+						return routeInfo;
+					}
+				};
 			ready = true;
 			onStatus(buildings ? 'ready' : 'basic');
 		})();
