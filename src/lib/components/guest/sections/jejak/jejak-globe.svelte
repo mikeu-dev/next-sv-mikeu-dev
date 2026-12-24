@@ -78,7 +78,7 @@
 	/** road kinds the flythrough follows */
 	const MAIN_ROADS = new Set(['motorway', 'trunk', 'primary', 'secondary']);
 	/** strongest radial "speed" blur, as a share of the distance to the frame's centre */
-	const MAX_SPEED_BLUR = 0.045;
+	const MAX_SPEED_BLUR = 0.02;
 	/** night look: the map's own colours */
 	const NIGHT_BG = '#070b14';
 	/** the flythrough plays by itself once per browser session */
@@ -476,8 +476,8 @@
 		});
 		route = { at, along, total: along[along.length - 1], near };
 		const measured = (tops ?? []).filter(known).sort((a, b) => a - b);
-		// the lower quartile: road surface, not roofs
-		return measured.length ? measured[Math.floor(measured.length / 4)] : null;
+		// a low percentile: the road surface, not the roofs beside it
+		return measured.length ? measured[Math.floor(measured.length / 10)] : null;
 	}
 
 	/** True the first time this is asked in a browser session (then remembered). */
@@ -775,8 +775,10 @@
 					city = await C.createGooglePhotorealistic3DTileset(undefined, {
 						showCreditsOnScreen: true,
 						// a little less detail in the distance: fewer tiles to load and draw
-						maximumScreenSpaceError: 20,
-						dynamicScreenSpaceError: true
+						maximumScreenSpaceError: 24,
+						dynamicScreenSpaceError: true,
+						// keep loading tiles while the camera glides (default: wait until it stops)
+						cullRequestsWhileMoving: false
 					});
 					scene.primitives.add(city);
 					// Keep the globe drawn (hiding it left the photo tiles unshaded on

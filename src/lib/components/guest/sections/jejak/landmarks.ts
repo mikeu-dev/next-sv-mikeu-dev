@@ -74,8 +74,8 @@ export const ROUTE: RoutePoint[] = [
 	{ id: 'lrt-setiabudi', point: [106.830124, -6.209316], landmark: 'lrt-setiabudi' }
 ];
 
-/** Glide speed along the route, metres per second (about 200 km/h). */
-export const TOUR_SPEED = 55;
+/** Glide speed along the route, metres per second (about 125 km/h): slow enough for the photo tiles to stream in. */
+export const TOUR_SPEED = 35;
 /** Camera height above the street while gliding along it, metres. */
 export const TOUR_STREET_ALTITUDE = 30;
 /** Clearance above anything taller under the path (a flyover, a roof), metres. */
