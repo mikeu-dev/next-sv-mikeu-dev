@@ -62,4 +62,24 @@ describe('Jejak procedural street life', () => {
 		expect(lamps.some((l) => l.road === 2)).toBe(false);
 		expect(cars.some((c) => c.road === 2)).toBe(false);
 	});
+
+	it('spreads a big network evenly within the caps', () => {
+		// 200 parallel 1.1 km trunk roads: far more than the caps allow
+		const many: JejakRoad[] = Array.from({ length: 200 }, (_, i) => ({
+			k: 'trunk',
+			link: false,
+			o: false,
+			l: 4,
+			g: [
+				[106.81 + i * 0.0002, -6.2],
+				[106.81 + i * 0.0002, -6.21]
+			]
+		}));
+		const { cars, lamps } = planEcosystem(many);
+		expect(cars.length).toBeLessThanOrEqual(3000);
+		expect(lamps.length).toBeLessThanOrEqual(3500);
+		// the last roads get traffic too
+		expect(cars.some((c) => c.road > 190)).toBe(true);
+		expect(lamps.some((l) => l.road > 190)).toBe(true);
+	});
 });

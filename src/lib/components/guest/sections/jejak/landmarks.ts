@@ -49,9 +49,9 @@ export const JEJAK_CENTER = { lon: 106.8245, lat: -6.2205 } as const;
  * Flythrough route: the camera glides at street height along a smooth curve
  * through these points, snapped onto the real roads (OpenStreetMap), from
  * the north end of Jalan Sudirman via Semanggi and Gatot Subroto to Mega
- * Kuningan, then up Jalan H.R. Rasuna Said to LRT Setiabudi. The points are
- * approximate road positions; `landmark` highlights that place's label while
- * the camera is near.
+ * Kuningan, then up Jalan H.R. Rasuna Said to LRT Setiabudi. The points sit
+ * on those roads in OpenStreetMap (Dec 2026); `landmark` highlights that
+ * place's label while the camera is near.
  */
 export interface RoutePoint {
 	id: string;
@@ -61,14 +61,17 @@ export interface RoutePoint {
 }
 
 export const ROUTE: RoutePoint[] = [
-	{ id: 'sudirman-dukuh-atas', point: [106.8225, -6.201] },
-	{ id: 'sudirman-karet', point: [106.819, -6.21] },
-	{ id: 'semanggi', point: [106.8145, -6.2198], landmark: 'semanggi' },
-	{ id: 'gatot-subroto', point: [106.823, -6.2275] },
-	{ id: 'mega-kuningan', point: [106.8257, -6.2307], landmark: 'mega-kuningan' },
-	{ id: 'kuningan', point: [106.831, -6.233] },
-	{ id: 'rasuna-said', point: [106.8312, -6.22] },
-	{ id: 'lrt-setiabudi', point: [106.8302, -6.2093], landmark: 'lrt-setiabudi' }
+	{ id: 'sudirman-dukuh-atas', point: [106.823005, -6.201069] },
+	{ id: 'sudirman-bendungan-hilir', point: [106.822138, -6.205749] },
+	{ id: 'sudirman-karet', point: [106.817943, -6.210055] },
+	{ id: 'sudirman-south', point: [106.816345, -6.216145] },
+	{ id: 'semanggi', point: [106.813416, -6.220531], landmark: 'semanggi' },
+	{ id: 'gatot-subroto', point: [106.819735, -6.229625] },
+	{ id: 'mega-kuningan', point: [106.826085, -6.229764], landmark: 'mega-kuningan' },
+	{ id: 'kuningan', point: [106.8308, -6.233206] },
+	{ id: 'rasuna-said-south', point: [106.831208, -6.225786] },
+	{ id: 'rasuna-said', point: [106.831503, -6.21987] },
+	{ id: 'lrt-setiabudi', point: [106.830124, -6.209316], landmark: 'lrt-setiabudi' }
 ];
 
 /** Glide speed along the route, metres per second (about 200 km/h). */

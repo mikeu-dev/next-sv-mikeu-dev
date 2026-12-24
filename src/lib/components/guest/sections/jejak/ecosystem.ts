@@ -22,8 +22,9 @@ const CARS_PER_KM: Record<JejakRoadKind, number> = {
 /** street lights: spacing (m) and height (m) */
 const LAMP_SPACING = 34;
 const LAMP_HEIGHT = 9;
-const MAX_CARS = 1100;
-const MAX_LAMPS = 1600;
+/** caps for the whole area; densities are scaled down evenly to fit */
+const MAX_CARS = 3000;
+const MAX_LAMPS = 3500;
 
 /** Small deterministic PRNG (mulberry32). */
 export function rng(seed: number) {
@@ -60,13 +61,27 @@ export const roadLength = (g: [number, number][]) => {
  */
 export function planEcosystem(roads: JejakRoad[], seed = 2026) {
 	const rand = rng(seed);
+	const lengths = roads.map((r) => roadLength(r.g));
+	const lanesOf = (road: JejakRoad) => road.l ?? (road.k === 'tertiary' ? 2 : road.o ? 3 : 4);
+	const lit = (road: JejakRoad) => !road.link && road.k !== 'tertiary';
+	// Scale evenly so the whole area fits the caps (no corner left empty)
+	let wantCars = 0;
+	let litLength = 0;
+	roads.forEach((road, i) => {
+		wantCars +=
+			(lengths[i] / 1000) * CARS_PER_KM[road.k] * (road.link ? 0.5 : 1) * (road.o ? 1 : 2);
+		if (lit(road)) litLength += lengths[i] * (road.o ? 1 : 2);
+	});
+	const carFactor = Math.min(1, MAX_CARS / Math.max(1, wantCars));
+	const spacing = Math.max(LAMP_SPACING, litLength / MAX_LAMPS);
+
 	const cars: { road: number; s: number; v: number; side: number }[] = [];
 	const lamps: { road: number; s: number; side: number }[] = [];
 	roads.forEach((road, ri) => {
-		const L = roadLength(road.g);
+		const L = lengths[ri];
 		if (L < 20) return;
-		const lanes = road.l ?? (road.k === 'tertiary' ? 2 : road.o ? 3 : 4);
-		const density = CARS_PER_KM[road.k] * (road.link ? 0.5 : 1);
+		const lanes = lanesOf(road);
+		const density = CARS_PER_KM[road.k] * (road.link ? 0.5 : 1) * carFactor;
 		const directions = road.o ? [1] : [1, -1];
 		for (const dir of directions) {
 			const n = Math.round((L / 1000) * density * (0.7 + rand() * 0.6));
@@ -78,11 +93,11 @@ export function planEcosystem(roads: JejakRoad[], seed = 2026) {
 				cars.push({ road: ri, s: rand() * L, v: dir * (8 + rand() * 9), side });
 			}
 		}
-		if (!road.link && road.k !== 'tertiary') {
+		if (lit(road)) {
 			const edge = road.o ? (lanes / 2) * 3.2 + 1.5 : (lanes / 2) * 3.2 + 2;
-			for (let s = rand() * LAMP_SPACING; s < L; s += LAMP_SPACING) {
+			for (let s = rand() * spacing; s < L; s += spacing) {
 				lamps.push({ road: ri, s, side: edge });
-				if (!road.o) lamps.push({ road: ri, s: s + LAMP_SPACING / 2, side: -edge });
+				if (!road.o) lamps.push({ road: ri, s: s + spacing / 2, side: -edge });
 			}
 		}
 	});
