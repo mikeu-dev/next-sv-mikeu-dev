@@ -8,6 +8,40 @@
 	}
 
 	let migrating = $state(false);
+
+	interface SeedProjectResult {
+		slug: string;
+		status: 'created' | 'skipped' | 'error';
+		message?: string;
+	}
+
+	let seeding = $state(false);
+	let seedResults = $state<SeedProjectResult[]>([]);
+
+	const seedLabels: Record<SeedProjectResult['status'], string> = {
+		created: 'Ditambahkan sebagai draf',
+		skipped: 'Sudah ada, dilewati',
+		error: 'Gagal'
+	};
+
+	async function seedProjects() {
+		seeding = true;
+		seedResults = [];
+		try {
+			const response = await fetch('/api/admin/seed-projects', { method: 'POST' });
+			const data = await response.json();
+			if (response.ok) {
+				seedResults = data.results;
+				toast.success('Selesai. Cek draf baru di halaman Projects.');
+			} else {
+				toast.error(data.message || 'Gagal menambahkan proyek');
+			}
+		} catch (error: unknown) {
+			toast.error(error instanceof Error ? error.message : 'Gagal menambahkan proyek');
+		} finally {
+			seeding = false;
+		}
+	}
 	let results = $state<MigrationResult[]>([]);
 
 	async function runMigration() {
@@ -44,6 +78,40 @@
 	<div class="mb-6">
 		<h1 class="text-3xl font-bold">Data Migration</h1>
 		<p class="text-muted-foreground">Migrate local data to Firestore</p>
+	</div>
+
+	<!-- New Projects Section -->
+	<div
+		class="mb-6 rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900"
+	>
+		<h2 class="mb-2 text-xl font-semibold">Tambah 5 proyek baru (draf)</h2>
+		<p class="mb-4 text-sm text-muted-foreground">
+			Mata Plat, Analisis Sentimen Google Play, Portal Purwakarta, Jejak Meong, dan Lahan Cerdas
+			disimpan dengan status belum terbit. Proyek yang slug-nya sudah ada tidak ditimpa. Setelah
+			itu, buka Projects, periksa tiap draf, lalu nyalakan Published.
+		</p>
+		<button
+			onclick={seedProjects}
+			disabled={seeding}
+			class="rounded-lg bg-blue-600 px-6 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+		>
+			{seeding ? 'Menambahkan...' : 'Tambahkan draf proyek'}
+		</button>
+
+		{#if seedResults.length > 0}
+			<ul class="mt-4 space-y-2">
+				{#each seedResults as result (result.slug)}
+					<li class="flex items-center justify-between rounded-lg border p-3 text-sm">
+						<span class="font-mono">{result.slug}</span>
+						<span class={result.status === 'error' ? 'text-red-600' : 'text-green-600'}>
+							{seedLabels[result.status]}{result.message && result.status === 'error'
+								? `: ${result.message}`
+								: ''}
+						</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	</div>
 
 	<!-- Migrate Local Data Section -->

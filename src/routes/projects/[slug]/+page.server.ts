@@ -3,10 +3,11 @@ import type { PageServerLoad } from './$types';
 import { ProjectsService } from '#lib/server/services/projects.service.js';
 import { ProjectsRepository } from '#lib/server/repositories/projects.repository.js';
 import { projectReactionService } from '#lib/server/services/project-reaction.service.js';
+import { isOwner, isProjectPublic } from '#lib/server/utils/project-visibility.js';
 
 export const prerender = false;
 
-export const load: PageServerLoad = async ({ params, cookies }) => {
+export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 	const projectsService = new ProjectsService(new ProjectsRepository());
 	const { slug } = params;
 
@@ -18,7 +19,8 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
 		console.error('Error fetching project by slug:', e);
 	}
 
-	if (!project) {
+	// Drafts are visible to the owner only, so they can be previewed before publishing
+	if (!project || (!isProjectPublic(project) && !isOwner(locals))) {
 		error(404, 'Project not found');
 	}
 
@@ -50,7 +52,9 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
 		relatedProjects = allProjects
 			.filter(
 				(p) =>
-					p.slug !== slug && p.tags?.some((t) => project?.tags?.some((pt) => pt.name === t.name))
+					isProjectPublic(p) &&
+					p.slug !== slug &&
+					p.tags?.some((t) => project?.tags?.some((pt) => pt.name === t.name))
 			)
 			.slice(0, 3);
 	} catch (e) {

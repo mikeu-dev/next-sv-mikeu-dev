@@ -4,6 +4,7 @@ import { projectsService } from '#lib/server/services/projects.service.js';
 import { blogService } from '#lib/server/services/blog.service.js';
 import { JourneyService } from '#lib/server/services/journey.service.js';
 import type { JourneyItem } from '#lib/types.js';
+import { visibleProjects } from '#lib/server/utils/project-visibility.js';
 
 export const prerender = false;
 
@@ -25,7 +26,7 @@ export const load: PageServerLoad = async ({ locals, setHeaders }) => {
 	]);
 
 	return {
-		projects,
+		projects: visibleProjects(projects, locals),
 		skills: (skillsResult as { items: string[] })?.items || [],
 		latestPosts: latestPostsResult?.posts.slice(0, 3) || [],
 		journey: ((journeyResult as { items?: JourneyItem[] } | null)?.items || []).slice(0, 4)
