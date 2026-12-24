@@ -73,7 +73,7 @@ export const NEW_PROJECTS: NewProject[] = [
 		repoUrl: '',
 		demoUrl: '',
 		published: false,
-		pinned: false,
+		pinned: true,
 		tags: [T.sveltekit, T.typescript, T.postgres, T.redis, T.leaflet, T.python, T.opencv, T.flask]
 	},
 	{
@@ -109,7 +109,7 @@ export const NEW_PROJECTS: NewProject[] = [
 		repoUrl: 'https://github.com/mikeu-dev/google-play-sentiment-mismatch-analysis',
 		demoUrl: '',
 		published: false,
-		pinned: false,
+		pinned: true,
 		tags: [T.python, T.sklearn, T.jupyter]
 	},
 	{
@@ -142,7 +142,7 @@ export const NEW_PROJECTS: NewProject[] = [
 		repoUrl: '',
 		demoUrl: '',
 		published: false,
-		pinned: false,
+		pinned: true,
 		tags: [T.sveltekit, T.typescript, T.tailwind, T.openlayers]
 	},
 	{
@@ -201,6 +201,54 @@ export const NEW_PROJECTS: NewProject[] = [
 		tags: [T.sveltekit, T.openlayers, T.turf, T.laravel, T.postgres]
 	}
 ];
+
+/**
+ * The home page shows up to six pinned projects. These six cover the GIS and AI
+ * work best; every other project is unpinned.
+ */
+export const PINNED_SLUGS = [
+	'mata-plat',
+	'geo-draw',
+	'satu-peta',
+	'upi-jatiluhur',
+	'portal-purwakarta',
+	'analisis-sentimen-google-play'
+];
+
+export interface PinChange {
+	slug: string;
+	pinned: boolean;
+	status: 'updated' | 'unchanged' | 'error';
+	message?: string;
+}
+
+/** Pins the projects in PINNED_SLUGS and unpins the rest. */
+export async function applyPinPlan(): Promise<PinChange[]> {
+	const changes: PinChange[] = [];
+	const projects = await projectsService.findAll();
+
+	for (const project of projects) {
+		if (!project.slug) continue;
+		const pinned = PINNED_SLUGS.includes(project.slug);
+		if (Boolean(project.pinned) === pinned) {
+			changes.push({ slug: project.slug, pinned, status: 'unchanged' });
+			continue;
+		}
+		try {
+			await projectsService.update(project.id, { pinned });
+			changes.push({ slug: project.slug, pinned, status: 'updated' });
+		} catch (error: unknown) {
+			changes.push({
+				slug: project.slug,
+				pinned,
+				status: 'error',
+				message: error instanceof Error ? error.message : 'Unknown error'
+			});
+		}
+	}
+
+	return changes;
+}
 
 export interface SeedProjectResult {
 	slug: string;
