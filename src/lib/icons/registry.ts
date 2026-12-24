@@ -40,7 +40,15 @@
 	SiLivewire,
 	SiShadcnui,
 	SiThreedotjs,
-	SiVuedotjs
+	SiVuedotjs,
+	SiFlask,
+	SiGooglegemini,
+	SiJupyter,
+	SiOpencv,
+	SiPostgresql,
+	SiPython,
+	SiRedis,
+	SiScikitlearn
 } from 'svelte-icons-pack/si';
 import { FiHash, FiGithub, FiExternalLink, FiGlobe } from 'svelte-icons-pack/fi';
 import {
@@ -131,6 +139,14 @@ export const iconRegistry: Record<string, IconType> = {
 	SiThreedotjs,
 	SiTurf,
 	SiVuedotjs,
+	SiFlask,
+	SiGooglegemini,
+	SiJupyter,
+	SiOpencv,
+	SiPostgresql,
+	SiPython,
+	SiRedis,
+	SiScikitlearn,
 
 	// Common Names / Aliases
 	Instagram: SiInstagram,

@@ -7,10 +7,11 @@ import { projectSchema } from '#lib/server/schemas/project.schema.js';
 import { logError } from '#lib/server/utils/logger.js';
 import { env } from '#lib/server/config/env.js';
 import { z } from 'zod';
+import { visibleProjects } from '#lib/server/utils/project-visibility.js';
 
 const projectsService = new ProjectsService(new ProjectsRepository());
 
-export async function GET({ url }: RequestEvent) {
+export async function GET({ url, locals }: RequestEvent) {
 	try {
 		const tag = url.searchParams.get('tag') || undefined;
 		const limit = url.searchParams.get('limit')
@@ -29,7 +30,7 @@ export async function GET({ url }: RequestEvent) {
 			orderBy,
 			orderDirection
 		});
-		return Response.json(projects);
+		return Response.json(visibleProjects(projects, locals));
 	} catch (e) {
 		if (e instanceof HttpException) {
 			return Response.json({ message: e.message }, { status: e.status });
