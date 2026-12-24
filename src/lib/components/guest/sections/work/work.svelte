@@ -100,12 +100,16 @@
 				mm = media;
 				media.add('(min-width: 1024px) and (min-height: 820px)', () => {
 					const n = layerProjects.length;
-					// Hold the section only when all of it fits on screen.
-					if (!stage || n < 2 || stage.offsetHeight > window.innerHeight - 32) return;
+					// Hold the section only when (nearly) all of it fits on screen. When it is
+					// a little taller than the window, hold it by its bottom edge so the map
+					// and the project details stay in view and only the top of the tabs is cut.
+					if (!stage || n < 2) return;
+					const over = stage.offsetHeight - (window.innerHeight - 32);
+					if (over > 60) return;
 					scrollTour = true;
 					const st = ScrollTrigger.create({
 						trigger: stage,
-						start: 'center center',
+						start: over > 0 ? 'bottom bottom-=16' : 'center center',
 						end: `+=${(n - 1) * 50}%`,
 						pin: true,
 						anticipatePin: 1,
