@@ -90,6 +90,7 @@
 				<span>EPSG:4326</span>
 			</div>
 			<p
+				data-wordmark
 				class="display m-0 -mb-[0.18em] text-[clamp(64px,22vw,340px)] leading-[0.9] whitespace-nowrap text-foreground/[0.07]"
 			>
 				mikeu<span class="text-primary/[0.14]">.gis</span>

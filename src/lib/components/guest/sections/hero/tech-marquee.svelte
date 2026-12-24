@@ -29,7 +29,7 @@
 </script>
 
 <div role="region" aria-label={m.gis_tech_label()} class="overflow-hidden py-[18px]">
-	<ul class="map-marquee m-0 list-none gap-2.5 p-0">
+	<ul data-marquee class="map-marquee m-0 list-none gap-2.5 p-0">
 		{#each loop as name, i (i)}
 			<li
 				aria-hidden={i >= names.length ? 'true' : undefined}

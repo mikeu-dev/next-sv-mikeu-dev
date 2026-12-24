@@ -1,37 +1,22 @@
 ﻿<script lang="ts">
 	import SEO from '#lib/components/seo/seo.svelte';
-	import { onMount } from 'svelte';
-	import { gsap } from 'gsap';
 	const lastUpdated = '7 April 2026';
 
-	onMount(() => {
-		// Fade the sections in, unless the visitor asks for reduced motion
-		const mm = gsap.matchMedia();
-		mm.add('(prefers-reduced-motion: no-preference)', () => {
-			gsap.from('.legal-stagger', {
-				y: 20,
-				opacity: 0,
-				duration: 0.6,
-				stagger: 0.1,
-				ease: 'power2.out'
-			});
-		});
-		return () => mm.revert();
-	});
+	// Sections rise in with the site's scroll motion (.map-reveal, see src/lib/motion).
 </script>
 
 <SEO title="Disclaimer" description="Disclaimer for Mikeu Dev (Riki Ruswandi)" />
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 <article class="mx-auto prose mt-20 max-w-4xl py-12 prose-slate dark:prose-invert">
-	<h1 class="legal-stagger mb-8 font-poppins text-4xl font-black tracking-tight md:text-5xl">
+	<h1 class="map-reveal mb-8 font-poppins text-4xl font-black tracking-tight md:text-5xl">
 		Disclaimer<span class="text-primary">.</span>
 	</h1>
-	<p class="legal-stagger mb-12 text-sm text-muted-foreground italic">
+	<p class="map-reveal mb-12 text-sm text-muted-foreground italic">
 		Last Updated: {lastUpdated}
 	</p>
 
-	<section class="legal-stagger mt-12">
+	<section class="map-reveal mt-12">
 		<h2 class="font-poppins text-2xl font-bold tracking-tight">1. General Information</h2>
 		<p>
 			The information provided on the <strong>Mikeu Dev</strong> website (<a

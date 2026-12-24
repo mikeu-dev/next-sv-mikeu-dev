@@ -130,7 +130,7 @@
 
 	{#if featured}
 		{@const s = spot(featured.slug)}
-		<div class="shard flex flex-col">
+		<div class="map-reveal shard flex flex-col">
 			<p
 				class="tab tab-r tab-accent m-0 flex h-[46px] items-center self-start px-5 font-mono text-xs font-semibold text-primary-foreground"
 			>
@@ -182,7 +182,7 @@
 				{@const right = i % 3 === 1}
 				<a
 					href={localizeHref(`/blog/${post.slug}`)}
-					class="shard lift flex min-w-0 flex-col text-foreground no-underline"
+					class="map-reveal shard lift flex min-w-0 flex-col text-foreground no-underline"
 				>
 					<span
 						class="tab flex h-11 max-w-[calc(100%-30px)] items-center px-5 font-mono text-xs font-semibold text-ink-soft {right

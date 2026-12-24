@@ -23,10 +23,11 @@
 	);
 </script>
 
-<ol class="relative m-0 flex list-none flex-col gap-2.5 p-0">
+<ol data-route class="relative m-0 flex list-none flex-col gap-2.5 p-0">
 	{#if ordered.length > 1}
 		<li
 			aria-hidden="true"
+			data-route-line
 			class="absolute top-6 bottom-6 left-[23px] w-0 border-l-4 border-dashed border-route"
 		></li>
 	{/if}
@@ -35,6 +36,7 @@
 		<li class="relative flex items-start gap-[18px]">
 			{#if current}
 				<span
+					data-route-stop
 					class="box-border flex size-[50px] flex-none items-center justify-center rounded-[18px_9px_18px_9px] border-4 border-background bg-primary"
 				>
 					<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
@@ -46,6 +48,7 @@
 				</span>
 			{:else}
 				<span
+					data-route-stop
 					class="box-border flex size-[50px] flex-none items-center justify-center rounded-[9px_18px_9px_18px] border-4 border-route bg-card"
 				>
 					<span class="size-3 rounded-[5px_2px_5px_2px] bg-route"></span>
