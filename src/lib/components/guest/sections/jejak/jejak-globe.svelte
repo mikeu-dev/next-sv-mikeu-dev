@@ -233,12 +233,12 @@
 				duration: 2.6,
 				easingFunction: C.EasingFunction.QUADRATIC_IN_OUT,
 				complete: () => {
-					// Let the street at the start load (up to 5 s), then glide
+					// Let the street at the start load (up to 20 s), then glide
 					const city = cityTiles;
 					const t0 = performance.now();
 					const wait = () => {
 						if (!touring) return;
-						if (!city || city.tilesLoaded || performance.now() - t0 > 5000) {
+						if (!city || city.tilesLoaded || performance.now() - t0 > 20000) {
 							tourTime = 0.0001;
 							return;
 						}
@@ -791,16 +791,28 @@
 						maximumScreenSpaceError: 24,
 						dynamicScreenSpaceError: true,
 						// keep loading tiles while the camera glides (default: wait until it stops)
-						cullRequestsWhileMoving: false
+						cullRequestsWhileMoving: false,
+						// Jump straight to the detail the view needs instead of loading every
+						// level on the way down: about half the tiles before the street shows,
+						// and each tile draws as soon as it arrives.
+						skipLevelOfDetail: true,
+						baseScreenSpaceError: 1024,
+						skipScreenSpaceErrorFactor: 16,
+						skipLevels: 1,
+						immediatelyLoadDesiredLevelOfDetail: false,
+						loadSiblings: false
 					});
+					// Google's tile host speaks HTTP/2-3, so it takes more than Cesium's
+					// default 18 requests at a time.
+					C.RequestScheduler.requestsByServer['tile.googleapis.com:443'] = 60;
+					C.RequestScheduler.maximumRequests = 80;
 					scene.primitives.add(city);
-					// Keep the globe drawn (hiding it left the photo tiles unshaded on
-					// some GPUs), but flat at sea level, under the tiles' own ground.
+					// The photo tiles carry their own ground. Hide the globe: its surface
+					// covered the coarse first tiles, so the city stayed black until the
+					// street-level tiles arrived (about 35 s on a laptop).
 					scene.terrainProvider = new C.EllipsoidTerrainProvider();
 					scene.globe.depthTestAgainstTerrain = false;
-					// no street map on that flat globe: where photo tiles are still
-					// loading, the ground just reads as dark night
-					viewer.imageryLayers.get(0).alpha = 0;
+					scene.globe.show = false;
 					// On an AMD laptop (Chrome, D3D11) the photo tiles first draw as bare
 					// edges until the scene's shaders are rebuilt; switching the log depth
 					// buffer off for one frame and back on rebuilds them.
