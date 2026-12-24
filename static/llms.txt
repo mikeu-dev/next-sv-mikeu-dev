@@ -28,7 +28,7 @@ The site is bilingual: Indonesian is the default (`/`), English lives under `/en
 
 - [Email](mailto:rikiruswandi28@gmail.com): rikiruswandi28@gmail.com
 - [GitHub](https://github.com/mikeu-dev): Source code and open-source work
-- [LinkedIn](https://www.linkedin.com/in/rikiruswandi): Professional profile
+- [LinkedIn](https://www.linkedin.com/in/riki-ruswandi): Professional profile
 
 ## Optional
 

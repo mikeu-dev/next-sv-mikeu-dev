@@ -127,7 +127,7 @@
 				},
 				sameAs: [
 					'https://github.com/mikeu-dev',
-					'https://www.linkedin.com/in/rikiruswandi/',
+					'https://www.linkedin.com/in/riki-ruswandi/',
 					'https://twitter.com/mikeu_dev'
 				]
 			}

@@ -229,7 +229,7 @@
 
 	const SOCIAL = [
 		{ href: 'https://github.com/mikeu-dev', label: 'GitHub' },
-		{ href: 'https://www.linkedin.com/in/rikiruswandi/', label: 'LinkedIn' },
+		{ href: 'https://www.linkedin.com/in/riki-ruswandi/', label: 'LinkedIn' },
 		{ href: 'https://www.instagram.com/reekey.rushonethe/', label: 'Instagram' }
 	];
 </script>
@@ -641,7 +641,7 @@
 			</svg>
 		</a>
 		<a
-			href="https://www.linkedin.com/in/rikiruswandi/"
+			href="https://www.linkedin.com/in/riki-ruswandi/"
 			aria-label="LinkedIn"
 			target="_blank"
 			rel="noopener noreferrer"
