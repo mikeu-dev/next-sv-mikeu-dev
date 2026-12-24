@@ -114,6 +114,8 @@
 	let cityTiles: CesiumNS = null;
 	/** OSM towers drawn over the flat photo tiles (they're not the street) */
 	let towers: CesiumNS = null;
+	/** Cesium World Terrain, the trustworthy ground height under the route */
+	let worldTerrain: CesiumNS = null;
 	/**
 	 * Flythrough: the glide path sampled into points with their distance along
 	 * the path and the highlighted place near each, built once the 3D city is
@@ -325,6 +327,23 @@
 	}
 
 	/** One frame of the glide: speed up at the start, slow down near the end. */
+	// Render fewer pixels when the frame rate drops (photo city plus towers is
+	// heavy on a laptop GPU), and more again when there is room.
+	let fpsFrames = 0;
+	let fpsSince = 0;
+	function fitResolution(now: number) {
+		fpsFrames++;
+		if (!fpsSince) fpsSince = now;
+		if (now - fpsSince < 2000) return;
+		const fps = (fpsFrames * 1000) / (now - fpsSince);
+		fpsFrames = 0;
+		fpsSince = now;
+		if (document.hidden || !(touring || orbiting)) return;
+		const scale = viewer.resolutionScale;
+		if (fps < 20 && scale > 0.6) viewer.resolutionScale = Math.max(0.6, scale - 0.1);
+		else if (fps > 40 && scale < 1) viewer.resolutionScale = Math.min(1, scale + 0.1);
+	}
+
 	function glideStep(dt: number) {
 		if (!route || tourTime <= 0) return;
 		tourTime += dt;
@@ -434,6 +453,21 @@
 				timeout
 			]);
 			if (sampled) tops = (sampled as CesiumNS[]).map((c) => c?.height);
+			// While the photo tiles are still coarse (the camera is high up as the
+			// page opens) a probe can read a height hundreds of metres off. The
+			// streets of Setiabudi lie within a few metres of the terrain model, so
+			// drop any reading far from it.
+			if (tops && worldTerrain) {
+				const terrain = await C.sampleTerrainMostDetailed(
+					worldTerrain,
+					probes.map((p) => p.clone())
+				).catch(() => null);
+				if (terrain)
+					tops = tops.map((h, i) => {
+						const t = terrain[i]?.height;
+						return h !== undefined && Number.isFinite(t) && Math.abs(h - t) > 25 ? undefined : h;
+					});
+			}
 		}
 		const known = (h: number | undefined): h is number => h !== undefined && Number.isFinite(h);
 		let alt = lonlat.map((_, k) => {
@@ -717,6 +751,7 @@
 				? await C.createWorldTerrainAsync().catch(() => undefined)
 				: undefined;
 			if (hasIon && !terrainProvider) hasTerrain = false;
+			worldTerrain = terrainProvider ?? null;
 			if (destroyed) return;
 			// Night look in both site themes (the flythrough is a city at night):
 			// Esri's dark canvas under the 3D city.
@@ -827,6 +862,8 @@
 					// footprints with their real heights, drawn as night blocks on top.
 					try {
 						towers = await C.createOsmBuildingsAsync({
+							// plain blocks: a coarser level of detail costs nothing visible
+							maximumScreenSpaceError: 24,
 							style: new C.Cesium3DTileStyle({
 								// the photo already shows the low houses
 								show: "${feature['cesium#estimatedHeight']} > 12",
@@ -1099,7 +1136,9 @@
 			let last = performance.now();
 			scene.preUpdate.addEventListener(() => {
 				const t = performance.now();
-				const dt = Math.min((t - last) / 1000, 0.1);
+				// up to 0.25 s a frame: on a slow laptop the glide keeps its pace
+				const dt = Math.min((t - last) / 1000, 0.25);
+				fitResolution(t);
 				last = t;
 				if (ecosystem && !document.hidden && (touring || orbiting)) {
 					ecosystem.update(dt);
