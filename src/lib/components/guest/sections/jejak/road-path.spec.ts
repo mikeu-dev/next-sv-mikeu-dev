@@ -89,3 +89,22 @@ describe('resample', () => {
 		for (const g of gaps) expect(Math.abs(g - gaps[0])).toBeLessThan(1);
 	});
 });
+
+describe('removeLoops', () => {
+	it('cuts a U-turn out and keeps going', async () => {
+		const { removeLoops } = await import('./road-path.js');
+		// east 300 m, back west 150 m, then on east past the start of the detour
+		const path: [number, number][] = [
+			[0, 0],
+			[0.001, 0],
+			[0.002, 0],
+			[0.0027, 0],
+			[0.002, 0.0001],
+			[0.002, 0],
+			[0.003, 0]
+		];
+		const out = removeLoops(path, 30);
+		expect(out).not.toContainEqual([0.0027, 0]);
+		expect(out.at(-1)).toEqual([0.003, 0]);
+	});
+});

@@ -58,20 +58,26 @@ export interface RoutePoint {
 	/** lon, lat */
 	point: [number, number];
 	landmark?: string;
+	/**
+	 * A point the street path is routed through. The others only shape the
+	 * fallback curve (no street data) and say where a landmark's label shows.
+	 */
+	via?: true;
 }
 
+// Points read off the OSM main roads (Sudirman, Gatot Subroto, Rasuna Said)
 export const ROUTE: RoutePoint[] = [
-	{ id: 'sudirman-dukuh-atas', point: [106.823005, -6.201069] },
-	{ id: 'sudirman-bendungan-hilir', point: [106.822138, -6.205749] },
-	{ id: 'sudirman-karet', point: [106.817943, -6.210055] },
-	{ id: 'sudirman-south', point: [106.816345, -6.216145] },
+	{ id: 'sudirman-dukuh-atas', point: [106.823005, -6.201069], via: true },
+	{ id: 'sudirman-bendungan-hilir', point: [106.822, -6.2067] },
+	{ id: 'sudirman-karet', point: [106.8213, -6.2097] },
+	{ id: 'sudirman-south', point: [106.8169, -6.2157] },
 	{ id: 'semanggi', point: [106.813416, -6.220531], landmark: 'semanggi' },
-	{ id: 'gatot-subroto', point: [106.819735, -6.229625] },
-	{ id: 'mega-kuningan', point: [106.826085, -6.229764], landmark: 'mega-kuningan' },
-	{ id: 'kuningan', point: [106.8308, -6.233206] },
-	{ id: 'rasuna-said-south', point: [106.831208, -6.225786] },
-	{ id: 'rasuna-said', point: [106.831503, -6.21987] },
-	{ id: 'lrt-setiabudi', point: [106.830124, -6.209316], landmark: 'lrt-setiabudi' }
+	{ id: 'gatot-subroto', point: [106.8194, -6.2301], via: true },
+	{ id: 'mega-kuningan', point: [106.8251, -6.2357], landmark: 'mega-kuningan' },
+	{ id: 'kuningan', point: [106.8308, -6.233206], via: true },
+	{ id: 'rasuna-said-south', point: [106.833, -6.2267] },
+	{ id: 'rasuna-said', point: [106.832, -6.2211] },
+	{ id: 'lrt-setiabudi', point: [106.830124, -6.209316], landmark: 'lrt-setiabudi', via: true }
 ];
 
 /** Glide speed along the route, metres per second (about 125 km/h): slow enough for the photo tiles to stream in. */

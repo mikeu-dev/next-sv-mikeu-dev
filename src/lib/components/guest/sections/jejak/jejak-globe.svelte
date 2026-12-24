@@ -16,7 +16,7 @@
 	import type { Footprint } from '#lib/types.js';
 	import { loadCesium, type CesiumNS } from './cesium-loader.js';
 	import { createEcosystem, type Ecosystem } from './ecosystem.js';
-	import { metres as roadMetres, pathAlongRoads, resample } from './road-path.js';
+	import { pathAlongRoads, removeLoops, resample } from './road-path.js';
 	import type { JejakRoad } from '#lib/types.js';
 	import {
 		LANDMARKS,
@@ -367,29 +367,26 @@
 			const i = Math.min(n - 2, Math.max(0, Math.floor(f)));
 			return (ground[i] ?? 0) + ((ground[i + 1] ?? 0) - (ground[i] ?? 0)) * (f - i);
 		};
-		// Follow the streets themselves from waypoint to waypoint
-		const onRoads = roads.length
-			? pathAlongRoads(
-					ROUTE.map((r) => r.point),
-					roads
-				)
-			: null;
+		// Follow the streets themselves between the via points
+		const via = ROUTE.map((r, i) => ({ r, i })).filter(({ r }) => r.via);
+		const onRoads =
+			roads.length && via.length > 1
+				? pathAlongRoads(
+						via.map(({ r }) => r.point),
+						roads
+					)
+				: null;
 		let street = false;
 		if (onRoads) {
 			street = true;
-			lonlat = resample(onRoads.path, S + 1);
-			// waypoint i sits at this fraction of the way along the path
-			const lens = [0];
-			for (let i = 1; i < onRoads.path.length; i++)
-				lens.push(lens[i - 1] + roadMetres(onRoads.path[i - 1], onRoads.path[i]));
-			const total = lens[lens.length - 1] || 1;
-			const marks = onRoads.at.map((i) => lens[i] / total);
+			const line = removeLoops(onRoads.path);
+			lonlat = resample(line, S + 1);
+			// the terrain height eases from one via point's sample to the next
+			const viaGround = via.map(({ i }) => ground[i] ?? 0);
 			for (let k = 0; k <= S; k++) {
-				const t = k / S;
-				let i = 0;
-				while (i < n - 2 && marks[i + 1] < t) i++;
-				const span = marks[i + 1] - marks[i] || 1;
-				groundAt.push(groundFor(i + Math.max(0, Math.min(1, (t - marks[i]) / span))));
+				const f = (k / S) * (via.length - 1);
+				const j = Math.min(via.length - 2, Math.floor(f));
+				groundAt.push(viaGround[j] + (viaGround[j + 1] - viaGround[j]) * (f - j));
 			}
 			// soften the corners between road nodes, staying on the carriageway
 			for (let pass = 0; pass < 2; pass++) {
@@ -480,7 +477,7 @@
 		);
 		const near = lonlat.map(([lon, lat]) => {
 			const flat = C.Cartesian3.fromDegrees(lon, lat, 0);
-			const hit = marks.find((m) => C.Cartesian3.distance(m.at, flat) < 350);
+			const hit = marks.find((m) => C.Cartesian3.distance(m.at, flat) < 500);
 			return hit ? hit.id : null;
 		});
 		route = { at, along, total: along[along.length - 1], near };

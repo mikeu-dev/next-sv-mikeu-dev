@@ -147,6 +147,27 @@ export function pathAlongRoads(
 	return { path, at };
 }
 
+/**
+ * Cuts out short back-and-forths: where the path comes back within `tol`
+ * metres of a point it passed up to `window` metres earlier (a waypoint that
+ * sat on a slip road, a U-turn at a junction), it continues from there.
+ */
+export function removeLoops(path: LonLat[], tol = 30, window = 800): LonLat[] {
+	const out: LonLat[] = [];
+	for (const p of path) {
+		let cut = -1;
+		let acc = 0;
+		for (let j = out.length - 1; j >= 0; j--) {
+			if (j < out.length - 1) acc += metres(out[j], out[j + 1]);
+			if (acc > window) break;
+			if (acc > 60 && metres(out[j], p) < tol) cut = j;
+		}
+		if (cut >= 0) out.length = cut;
+		out.push(p);
+	}
+	return out;
+}
+
 /** `count` points evenly spaced along `line`, with the fraction of the way through each waypoint index. */
 export function resample(line: LonLat[], count: number): LonLat[] {
 	const along = [0];
