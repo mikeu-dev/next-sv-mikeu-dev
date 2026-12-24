@@ -366,12 +366,13 @@
 	 * where the snap missed). Without them: over the rooftops, or at
 	 * TOUR_FALLBACK_ALTITUDE where roofs can't be read either.
 	 */
+	/** Builds `route`; returns the street surface height (m) measured on the 3D city, if any. */
 	async function buildRoute(
 		scene: CesiumNS,
 		ground: number[],
 		city: CesiumNS | null,
 		roads: JejakRoad[]
-	) {
+	): Promise<number | null> {
 		const n = ROUTE.length;
 		const spline = new C.CatmullRomSpline({
 			times: ROUTE.map((_, i) => i / (n - 1)),
@@ -428,15 +429,22 @@
 			]);
 			if (sampled) tops = (sampled as CesiumNS[]).map((c) => c?.height);
 		}
+		const known = (h: number | undefined): h is number => h !== undefined && Number.isFinite(h);
 		let alt = lonlat.map((_, k) => {
-			const base = groundAt[k] + (street ? TOUR_STREET_ALTITUDE : 90);
-			if (!tops) return street ? base : groundAt[k] + TOUR_FALLBACK_ALTITUDE;
 			const j = Math.round(k / STEP);
 			let top = -Infinity;
-			for (let w = j - 1; w <= j + 1; w++) {
-				const h = tops[w];
-				if (h !== undefined && Number.isFinite(h)) top = Math.max(top, h);
+			let low = Infinity;
+			for (let w = j - 2; w <= j + 2; w++) {
+				const h = tops?.[w];
+				if (!known(h)) continue;
+				if (Math.abs(w - j) <= 1) top = Math.max(top, h);
+				low = Math.min(low, h);
 			}
+			// On the street: the road surface is the lowest point measured nearby
+			// (the photo city's ground can differ from the terrain model by metres).
+			const floor = street && Number.isFinite(low) ? low : groundAt[k];
+			const base = floor + (street ? TOUR_STREET_ALTITUDE : 90);
+			if (!tops) return street ? base : groundAt[k] + TOUR_FALLBACK_ALTITUDE;
 			if (!Number.isFinite(top)) return street ? base : base + 200;
 			return Math.max(base, top + (street ? TOUR_CLEARANCE : 45));
 		});
@@ -467,6 +475,9 @@
 			return hit ? hit.id : null;
 		});
 		route = { at, along, total: along[along.length - 1], near };
+		const measured = (tops ?? []).filter(known).sort((a, b) => a - b);
+		// the lower quartile: road surface, not roofs
+		return measured.length ? measured[Math.floor(measured.length / 4)] : null;
 	}
 
 	/** True the first time this is asked in a browser session (then remembered). */
@@ -632,17 +643,18 @@
 					void main() {
 						vec4 c = texture(colorTexture, v_textureCoordinates);
 						float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
-						// dusk: blue-tinted, a touch desaturated, shadows lifted a little
-						vec3 base = mix(vec3(l), c.rgb, 0.75) * tint * exposure;
-						vec3 night = pow(max(base, 0.0), vec3(0.9)) + vec3(0.01, 0.014, 0.03);
-						vec3 lights = smoothstep(0.62, 0.95, l) * c.rgb * vec3(0.6, 0.45, 0.25);
+						// night: blue tint, a little desaturated, bright roofs compressed
+						// (tuned on the Setiabudi photo tiles, 24 Dec 2026)
+						vec3 b = mix(vec3(l), c.rgb, 0.7) * tint * exposure;
+						b = b / (1.0 + b * 1.4);
+						vec3 n = pow(max(b, 0.0), vec3(1.05)) + vec3(0.008, 0.012, 0.028);
 						float v = smoothstep(0.95, 0.35, length(v_textureCoordinates - 0.5));
-						out_FragColor = vec4((night + lights) * mix(1.0 - vignette, 1.0, v), c.a);
+						out_FragColor = vec4(n * mix(1.0 - vignette, 1.0, v), c.a);
 					}`,
 				uniforms: {
-					exposure: 0.8,
-					tint: new C.Cartesian3(0.62, 0.74, 1.0),
-					vignette: 0.3
+					exposure: 0.75,
+					tint: new C.Cartesian3(0.55, 0.68, 1.0),
+					vignette: 0.28
 				}
 			})
 		);
@@ -669,7 +681,7 @@
 		bloom.enabled = true;
 		bloom.uniforms.glowOnly = false;
 		bloom.uniforms.contrast = 119;
-		bloom.uniforms.brightness = -0.35;
+		bloom.uniforms.brightness = -0.55;
 		bloom.uniforms.delta = 0.9;
 		bloom.uniforms.sigma = 3.0;
 		bloom.uniforms.stepSize = 1.0;
@@ -694,6 +706,12 @@
 			const hasIon = !!token;
 			if (hasIon) C.Ion.defaultAccessToken = token;
 			hasTerrain = hasIon;
+			// Wait for the terrain itself: sampling heights before it is ready reads the bare ellipsoid (0 m).
+			const terrainProvider = hasIon
+				? await C.createWorldTerrainAsync().catch(() => undefined)
+				: undefined;
+			if (hasIon && !terrainProvider) hasTerrain = false;
+			if (destroyed) return;
 			// Night look in both site themes (the flythrough is a city at night):
 			// Esri's dark canvas under the 3D city.
 			const basemap = 'World_Dark_Gray_Base';
@@ -707,7 +725,7 @@
 						}),
 						{ alpha: 0.85 }
 					),
-					terrain: hasIon ? C.Terrain.fromWorldTerrain() : undefined,
+					terrainProvider,
 					animation: false,
 					timeline: false,
 					baseLayerPicker: false,
@@ -761,7 +779,10 @@
 						dynamicScreenSpaceError: true
 					});
 					scene.primitives.add(city);
-					scene.globe.show = false;
+					// Keep the globe drawn (hiding it left the photo tiles unshaded on
+					// some GPUs), but flat at sea level, under the tiles' own ground.
+					scene.terrainProvider = new C.EllipsoidTerrainProvider();
+					scene.globe.depthTestAgainstTerrain = false;
 					photoreal = true;
 				} catch (error) {
 					console.warn('Jejak: photorealistic tiles unavailable, using OSM buildings', error);
@@ -829,7 +850,7 @@
 			let heights: number[] = sampleAt.map(() => 0);
 			if (hasIon) {
 				const sampled = await C.sampleTerrainMostDetailed(
-					scene.terrainProvider,
+					terrainProvider,
 					sampleAt.map(([lon, lat]) => C.Cartographic.fromDegrees(lon, lat))
 				).catch(() => null);
 				if (sampled) {
@@ -849,12 +870,16 @@
 				new Promise<JejakRoad[]>((r) => setTimeout(() => r([]), 8000))
 			]);
 			if (destroyed) return;
-			if (roads.length && hasIon) {
-				ecosystem = createEcosystem(C, scene, roads, groundOffset + 2.5, reducedMotion());
-			}
-			routeReady = buildRoute(scene, routeGround, city, roads).catch((error) => {
-				console.error('Jejak: flythrough route unavailable', error);
-			});
+			routeReady = buildRoute(scene, routeGround, city, roads)
+				.then((street) => {
+					if (destroyed || !roads.length || !hasIon) return;
+					// Street life on the street surface of the 3D city (or the terrain)
+					const h = street ?? groundOffset;
+					ecosystem = createEcosystem(C, scene, roads, h + 0.8, reducedMotion());
+				})
+				.catch((error) => {
+					console.error('Jejak: flythrough route unavailable', error);
+				});
 
 			// Visitor notes: a dot per note; the text is shown in balloons (below)
 			notes = new C.CustomDataSource('jejak');
