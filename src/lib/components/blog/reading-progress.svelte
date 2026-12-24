@@ -14,6 +14,17 @@
 	});
 </script>
 
-<div aria-hidden="true" class="fixed inset-x-0 top-0 z-50 h-1.5 bg-border">
+<!-- Fallback only: where the browser supports scroll-driven animations the
+     site-wide route bar (.route-progress in app.css) already shows progress,
+     and two bars would stack at the top of the article. -->
+<div aria-hidden="true" class="reading-progress fixed inset-x-0 top-0 z-50 h-1.5 bg-border">
 	<div class="h-full origin-left bg-primary" style="transform: scaleX({progress})"></div>
 </div>
+
+<style>
+	@supports (animation-timeline: scroll()) {
+		.reading-progress {
+			display: none;
+		}
+	}
+</style>
