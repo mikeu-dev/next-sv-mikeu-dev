@@ -1,11 +1,16 @@
 ﻿import type { RequestHandler } from './$types';
 import { GitHubStorageService } from '#lib/server/services/github-storage.service.js';
 import { settingsService } from '#lib/server/services/settings.service.js';
+import { isOwner } from '#lib/server/utils/project-visibility.js';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_MIME_TYPES = ['application/pdf'];
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async ({ request, locals }) => {
+	if (!isOwner(locals)) {
+		return Response.json({ error: 'Unauthorized' }, { status: 401 });
+	}
+
 	try {
 		const formData = await request.formData();
 		const file = formData.get('file') as File | null;

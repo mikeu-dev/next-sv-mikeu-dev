@@ -3,10 +3,15 @@
 import { HttpException, ValidationError } from '@/lib/server/exceptions/http.exception.js';
 import { ProjectsRepository } from '@/lib/server/repositories/projects.repository';
 import { ProjectsService } from '@/lib/server/services/projects.service';
+import { isOwner } from '#lib/server/utils/project-visibility.js';
 
 const projectsService = new ProjectsService(new ProjectsRepository());
 
-export async function POST({ request }) {
+export async function POST({ request, locals }) {
+	if (!isOwner(locals)) {
+		return Response.json({ message: 'Unauthorized' }, { status: 401 });
+	}
+
 	try {
 		const body = await request.json();
 		const project = await projectsService.create(body);
