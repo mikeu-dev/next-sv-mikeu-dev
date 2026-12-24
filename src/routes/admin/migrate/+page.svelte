@@ -24,6 +24,35 @@
 		error: 'Gagal'
 	};
 
+	interface PinChange {
+		slug: string;
+		pinned: boolean;
+		status: 'updated' | 'unchanged' | 'error';
+		message?: string;
+	}
+
+	let pinning = $state(false);
+	let pinChanges = $state<PinChange[]>([]);
+
+	async function applyPins() {
+		pinning = true;
+		pinChanges = [];
+		try {
+			const response = await fetch('/api/admin/apply-pins', { method: 'POST' });
+			const data = await response.json();
+			if (response.ok) {
+				pinChanges = data.changes;
+				toast.success('Pin proyek sudah diatur.');
+			} else {
+				toast.error(data.message || 'Gagal mengatur pin');
+			}
+		} catch (error: unknown) {
+			toast.error(error instanceof Error ? error.message : 'Gagal mengatur pin');
+		} finally {
+			pinning = false;
+		}
+	}
+
 	async function seedProjects() {
 		seeding = true;
 		seedResults = [];
@@ -107,6 +136,40 @@
 							{seedLabels[result.status]}{result.message && result.status === 'error'
 								? `: ${result.message}`
 								: ''}
+						</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
+
+	<!-- Pinned Projects Section -->
+	<div
+		class="mb-6 rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900"
+	>
+		<h2 class="mb-2 text-xl font-semibold">Atur proyek yang di-pin</h2>
+		<p class="mb-4 text-sm text-muted-foreground">
+			Beranda menampilkan sampai 6 proyek yang di-pin. Tombol ini mem-pin Mata Plat, Geovara, Satu
+			Peta, UPI Jatiluhur, Portal Purwakarta, dan Analisis Sentimen Google Play, lalu melepas pin
+			proyek lain. Jalankan setelah draf proyek baru ditambahkan.
+		</p>
+		<button
+			onclick={applyPins}
+			disabled={pinning}
+			class="rounded-lg bg-blue-600 px-6 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+		>
+			{pinning ? 'Mengatur...' : 'Terapkan pin'}
+		</button>
+
+		{#if pinChanges.length > 0}
+			<ul class="mt-4 space-y-2">
+				{#each pinChanges as change (change.slug)}
+					<li class="flex items-center justify-between rounded-lg border p-3 text-sm">
+						<span class="font-mono">{change.slug}</span>
+						<span class={change.status === 'error' ? 'text-red-600' : 'text-green-600'}>
+							{change.status === 'error'
+								? `Gagal: ${change.message ?? ''}`
+								: `${change.pinned ? 'Di-pin' : 'Tidak di-pin'}${change.status === 'unchanged' ? ' (tetap)' : ''}`}
 						</span>
 					</li>
 				{/each}
