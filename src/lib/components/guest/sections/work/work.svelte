@@ -6,6 +6,7 @@
 	import { fade } from 'svelte/transition';
 	import SectionHead from '../../map/section-head.svelte';
 	import { toMapProjects } from '../../map/project-geo.js';
+	import { loadMotion, prefersReducedMotion, scrollToY } from '#lib/motion/motion.js';
 
 	let { projects = [] }: { projects?: Project[] } = $props();
 	const locale = getLocale();
@@ -35,6 +36,108 @@
 	let section = $state<HTMLElement>();
 	let inView = false;
 
+	// --- GSAP camera ---------------------------------------------------------
+	// Once GSAP is in, the map flies between pins the way a map library's
+	// flyTo does: it pulls out mid-flight, further for longer hops, then
+	// settles back in. On a large screen the section also holds still while you
+	// scroll, and the scroll steps through the layers one by one.
+	type Gsap = Awaited<ReturnType<typeof loadMotion>>['gsap'];
+	let gsapRef: Gsap | null = null;
+	let flyEl = $state<HTMLElement>();
+	let stage = $state<HTMLElement>();
+	let flyReady = $state(false);
+	let scrollTour = $state(false);
+	let tourRange: { start: number; end: number } | null = null;
+	// The play/pause button only makes sense while a timer runs the tour.
+	let tourButton = $derived(layerProjects.length > 1 && !scrollTour);
+	const cam = { cx: 50, cy: 50, s: ZOOM };
+	let flight: { kill(): unknown } | null = null;
+	const clampAt = (v: number, s: number) => Math.min(0, Math.max(100 - 100 * s, v));
+
+	function place() {
+		if (!flyEl) return;
+		const x = clampAt(50 - cam.s * cam.cx, cam.s);
+		const y = clampAt(50 - cam.s * cam.cy, cam.s);
+		flyEl.style.transform = `translate(${x}%, ${y}%) scale(${cam.s})`;
+	}
+
+	function flyTo(x: number, y: number) {
+		if (!gsapRef) return;
+		flight?.kill();
+		const from = { ...cam };
+		const dist = Math.hypot(x - from.cx, y - from.cy);
+		const low = Math.max(1.12, ZOOM - dist / 60);
+		const p = { t: 0 };
+		flight = gsapRef.to(p, {
+			t: 1,
+			duration: 0.9 + dist / 90,
+			ease: 'power2.inOut',
+			onUpdate: () => {
+				cam.cx = from.cx + (x - from.cx) * p.t;
+				cam.cy = from.cy + (y - from.cy) * p.t;
+				cam.s = from.s + (ZOOM - from.s) * p.t - (ZOOM - low) * Math.sin(Math.PI * p.t);
+				place();
+			}
+		});
+	}
+
+	$effect(() => {
+		const a = active;
+		if (flyReady && a) flyTo(a.x, a.y);
+	});
+
+	onMount(() => {
+		if (prefersReducedMotion()) return;
+		let mm: { revert(): void } | null = null;
+		let gone = false;
+		loadMotion()
+			.then(({ gsap, ScrollTrigger }) => {
+				if (gone) return;
+				gsapRef = gsap;
+				if (active) Object.assign(cam, { cx: active.x, cy: active.y, s: ZOOM });
+				flyReady = true;
+				const media = gsap.matchMedia();
+				mm = media;
+				media.add('(min-width: 1024px) and (min-height: 820px)', () => {
+					const n = layerProjects.length;
+					// Hold the section only when all of it fits on screen.
+					if (!stage || n < 2 || stage.offsetHeight > window.innerHeight - 32) return;
+					scrollTour = true;
+					const st = ScrollTrigger.create({
+						trigger: stage,
+						start: 'center center',
+						end: `+=${(n - 1) * 50}%`,
+						pin: true,
+						anticipatePin: 1,
+						refreshPriority: 1,
+						snap: {
+							snapTo: 1 / (n - 1),
+							duration: { min: 0.2, max: 0.6 },
+							delay: 0.05,
+							ease: 'power1.inOut'
+						},
+						onUpdate: (self) => {
+							const i = Math.round(self.progress * (n - 1));
+							if (i !== activeIndex) activeIndex = i;
+						},
+						onRefresh: (self) => (tourRange = { start: self.start, end: self.end })
+					});
+					tourRange = { start: st.start, end: st.end };
+					ScrollTrigger.refresh();
+					return () => {
+						scrollTour = false;
+						tourRange = null;
+					};
+				});
+			})
+			.catch(() => {});
+		return () => {
+			gone = true;
+			flight?.kill();
+			mm?.revert();
+		};
+	});
+
 	onMount(() => {
 		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) touring = false;
 		// Tour only while the section is on screen, so visitors arrive at layer 01
@@ -44,7 +147,7 @@
 		});
 		if (section) io.observe(section);
 		const id = setInterval(() => {
-			if (touring && inView && layerProjects.length > 1) {
+			if (touring && !scrollTour && inView && layerProjects.length > 1) {
 				activeIndex = (activeIndex + 1) % layerProjects.length;
 			}
 		}, 4200);
@@ -57,6 +160,10 @@
 	function pick(i: number) {
 		activeIndex = i;
 		touring = false;
+		// While the scroll drives the tour, picking a layer scrolls to it.
+		const r = tourRange;
+		const n = layerProjects.length;
+		if (scrollTour && r && n > 1) scrollToY(r.start + ((r.end - r.start) * i) / (n - 1));
 	}
 </script>
 
@@ -74,7 +181,7 @@
 			{m.gis_work_empty()}
 		</p>
 	{:else}
-		<div class="map-reveal flex flex-wrap items-start gap-2.5">
+		<div bind:this={stage} class="map-reveal flex flex-wrap items-start gap-2.5">
 			<!-- Layer list -->
 			<div class="shard flex min-w-0 flex-[1_1_330px] flex-col">
 				<div class="tab tab-r flex h-[62px] items-center gap-3.5 self-start px-6">
@@ -134,7 +241,7 @@
 			<!-- Map + detail -->
 			<div class="shard relative flex min-w-0 flex-[999_1_560px] flex-col">
 				<div
-					class="tab tab-r flex h-[62px] min-w-0 items-center gap-2.5 px-4 {layerProjects.length > 1
+					class="tab tab-r flex h-[62px] min-w-0 items-center gap-2.5 px-4 {tourButton
 						? 'mr-[230px] max-sm:mr-[150px]'
 						: 'self-start'}"
 				>
@@ -144,7 +251,7 @@
 					>
 					<span class="truncate text-base font-black">{active.title}</span>
 				</div>
-				{#if layerProjects.length > 1}
+				{#if tourButton}
 					<button
 						type="button"
 						onclick={() => (touring = !touring)}
@@ -174,8 +281,10 @@
 						class="relative aspect-[800/460] overflow-hidden rounded-[22px_12px_22px_12px] bg-secondary"
 					>
 						<div
-							class="fly absolute inset-0 origin-top-left"
-							style="transform: translate({tx}%, {ty}%) scale({ZOOM})"
+							bind:this={flyEl}
+							class="absolute inset-0 origin-top-left"
+							class:fly={!flyReady}
+							style={flyReady ? undefined : `transform: translate(${tx}%, ${ty}%) scale(${ZOOM})`}
 						>
 							<img
 								src="/images/map/flat-basemap.svg"

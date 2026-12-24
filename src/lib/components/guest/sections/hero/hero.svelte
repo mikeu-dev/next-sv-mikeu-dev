@@ -221,12 +221,16 @@
 <!-- ================= Desktop: map framed by glass shards ================= -->
 <section
 	aria-label={m.gis_hero_label()}
+	data-hero
 	onpointermove={onMove}
 	bind:clientWidth={width}
 	class="relative hidden h-[900px] overflow-hidden bg-background lg:block"
 >
 	<div class="intro-cam absolute inset-0" style="--cam: {(0.62 + 0.38 * introEase).toFixed(4)}">
-		<HeroMap {layers} {artScale} />
+		<!-- GSAP camera (src/lib/motion): cursor parallax and the scroll-out push-in -->
+		<div data-hero-cam class="absolute inset-0">
+			<HeroMap {layers} {artScale} />
+		</div>
 	</div>
 
 	<!-- Cursor box + coordinates (hidden over the panels) -->
