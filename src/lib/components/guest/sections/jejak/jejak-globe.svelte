@@ -801,6 +801,21 @@
 					// no street map on that flat globe: where photo tiles are still
 					// loading, the ground just reads as dark night
 					viewer.imageryLayers.get(0).alpha = 0;
+					// On an AMD laptop (Chrome, D3D11) the photo tiles first draw as bare
+					// edges until the scene's shaders are rebuilt; switching the log depth
+					// buffer off for one frame and back on rebuilds them.
+					const rebuildShaders = () => {
+						if (viewer.isDestroyed()) return;
+						scene.logarithmicDepthBuffer = false;
+						const off = scene.postRender.addEventListener(() => {
+							off();
+							scene.logarithmicDepthBuffer = true;
+							scene.requestRender();
+						});
+						scene.requestRender();
+					};
+					city.initialTilesLoaded.addEventListener(rebuildShaders);
+					setTimeout(rebuildShaders, 4000);
 					photoreal = true;
 				} catch (error) {
 					console.warn('Jejak: photorealistic tiles unavailable, using OSM buildings', error);
