@@ -46,70 +46,36 @@ export const LANDMARKS: Landmark[] = [
 export const JEJAK_CENTER = { lon: 106.8245, lat: -6.2205 } as const;
 
 /**
- * One stop of the flythrough: the camera flies to the point, then circles it
- * slowly for `dwell` ms. `heading` is the direction the camera looks (degrees
- * from north), `pitch` its tilt below the horizon, `range` its distance (m).
+ * Flythrough route: the camera glides low along these points (a smooth curve
+ * through them) at TOUR_SPEED, just above the rooftops, from the north end
+ * of Jalan Sudirman via Semanggi and Gatot Subroto to Mega Kuningan, then
+ * up Jalan H.R. Rasuna Said to LRT Setiabudi. Points are approximate road
+ * positions; `landmark` highlights that place's label while the camera is near.
  */
-export interface TourStop {
+export interface RoutePoint {
 	id: string;
-	/** id of a LANDMARKS entry (its label is highlighted), or a point of its own */
+	/** lon, lat */
+	point: [number, number];
 	landmark?: string;
-	point?: [number, number];
-	range: number;
-	pitch: number;
-	heading: number;
-	/** seconds of flight from the previous stop */
-	fly: number;
-	/** ms spent circling the stop */
-	dwell: number;
 }
 
-export const TOUR: TourStop[] = [
-	{
-		id: 'semanggi',
-		landmark: 'semanggi',
-		range: 700,
-		pitch: -32,
-		heading: 60,
-		fly: 4.5,
-		dwell: 5000
-	},
-	{
-		id: 'rasuna-said',
-		point: [106.831, -6.2195],
-		range: 900,
-		pitch: -18,
-		heading: 180,
-		fly: 4,
-		dwell: 5000
-	},
-	{
-		id: 'lrt-setiabudi',
-		landmark: 'lrt-setiabudi',
-		range: 520,
-		pitch: -28,
-		heading: 150,
-		fly: 3.5,
-		dwell: 4500
-	},
-	{
-		id: 'mega-kuningan',
-		landmark: 'mega-kuningan',
-		range: 850,
-		pitch: -20,
-		heading: 320,
-		fly: 4.5,
-		dwell: 6000
-	}
+export const ROUTE: RoutePoint[] = [
+	{ id: 'sudirman-dukuh-atas', point: [106.8225, -6.201] },
+	{ id: 'sudirman-karet', point: [106.819, -6.21] },
+	{ id: 'semanggi', point: [106.8145, -6.2198], landmark: 'semanggi' },
+	{ id: 'gatot-subroto', point: [106.823, -6.2275] },
+	{ id: 'mega-kuningan', point: [106.8257, -6.2307], landmark: 'mega-kuningan' },
+	{ id: 'kuningan', point: [106.831, -6.233] },
+	{ id: 'rasuna-said', point: [106.8312, -6.22] },
+	{ id: 'lrt-setiabudi', point: [106.8302, -6.2093], landmark: 'lrt-setiabudi' }
 ];
 
-/** [lon, lat] of a tour stop. */
-export const tourPoint = (stop: TourStop): [number, number] => {
-	if (stop.point) return stop.point;
-	const lm = LANDMARKS.find((l) => l.id === stop.landmark);
-	if (!lm) throw new Error(`Unknown tour landmark: ${stop.landmark}`);
-	return lm.point;
-};
+/** Glide speed along the route, metres per second. */
+export const TOUR_SPEED = 120;
+/** Height of the camera above the highest roof under it, metres. */
+export const TOUR_CLEARANCE = 45;
+/** Camera height above the ground where roofs can't be measured, metres. */
+export const TOUR_FALLBACK_ALTITUDE = 320;
 
 /** SVG path data (24×24, stroked) per landmark icon. */
 export const LANDMARK_ICONS: Record<Landmark['icon'], string> = {

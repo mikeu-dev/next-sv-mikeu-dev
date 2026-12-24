@@ -19,10 +19,11 @@
 		LANDMARKS,
 		LANDMARK_ICONS,
 		JEJAK_CENTER,
-		TOUR,
-		tourPoint,
-		formatCoords,
-		type TourStop
+		ROUTE,
+		TOUR_SPEED,
+		TOUR_CLEARANCE,
+		TOUR_FALLBACK_ALTITUDE,
+		formatCoords
 	} from './landmarks.js';
 
 	let {
@@ -67,8 +68,13 @@
 	const NOTE_FADE = [3800, 6000] as const;
 	/** at most this many note balloons at once; the rest show as dots until you zoom in */
 	const MAX_NOTE_BALLOONS = 40;
-	/** circling speed at a flythrough stop */
-	const TOUR_DEG_PER_SEC = 4;
+	/** the flythrough looks this far ahead (m) and this much lower (m) */
+	const LOOK_AHEAD = 280;
+	const LOOK_DROP = 70;
+	/** strongest radial "speed" blur, as a share of the distance to the frame's centre */
+	const MAX_SPEED_BLUR = 0.045;
+	/** night look: the map's own colours */
+	const NIGHT_BG = '#070b14';
 	/** the flythrough plays by itself once per browser session */
 	const TOUR_SEEN_KEY = 'jejak-tour-seen';
 
@@ -96,12 +102,21 @@
 	let home: CesiumNS;
 	let orbitPitch = 0;
 	let orbitRange = RANGE;
-	let orbitSpeed = ORBIT_DEG_PER_SEC;
-	/** flythrough: stops with their world position, the current one, the dwell timer */
-	let tourStops: { stop: TourStop; at: CesiumNS }[] = [];
+	/** photo-textured 3D tiles (Google, via Cesium ion) are shown instead of the globe */
+	let photoreal = false;
+	/**
+	 * Flythrough: the glide path sampled into points with their distance along
+	 * the path and the highlighted place near each, built once the 3D city is
+	 * loaded (its roof heights set the camera height).
+	 */
+	type Route = { at: CesiumNS[]; along: number[]; total: number; near: (string | null)[] };
+	let route: Route | null = null;
+	let routeReady: Promise<void> | null = null;
 	let touring = false;
-	let tourIndex = 0;
-	let tourTimer: ReturnType<typeof setTimeout> | undefined;
+	let travelled = 0;
+	let tourTime = 0;
+	/** 0..1, drives the speed blur post effect */
+	let speed = 0;
 
 	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -138,7 +153,9 @@
 		let a = noteAnchors.get(f.id);
 		if (!a || !a.grounded) {
 			let h: number | undefined = 0;
-			if (hasTerrain) h = viewer.scene.globe.getHeight(C.Cartographic.fromDegrees(f.lon, f.lat));
+			const carto = C.Cartographic.fromDegrees(f.lon, f.lat);
+			if (photoreal) h = viewer.scene.sampleHeight(carto);
+			else if (hasTerrain) h = viewer.scene.globe.getHeight(carto);
 			a = {
 				at: C.Cartesian3.fromDegrees(f.lon, f.lat, (h ?? groundOffset) + 2),
 				grounded: !hasTerrain || h !== undefined
@@ -156,7 +173,6 @@
 		target = home;
 		orbitPitch = C.Math.toRadians(PITCH_DEG);
 		orbitRange = RANGE;
-		orbitSpeed = ORBIT_DEG_PER_SEC;
 	}
 
 	function pauseOrbit() {
@@ -170,26 +186,48 @@
 	/** Stop the flythrough where it is; the slow orbit of the centre resumes later. */
 	function endTour() {
 		touring = false;
-		clearTimeout(tourTimer);
+		speed = 0;
 		viewer.camera.cancelFlight();
 		activeLandmark = null;
 		orbitHome();
 		onTour?.(false);
+		viewer.scene.requestRender();
 	}
 
 	/**
-	 * Flythrough: fly to each stop in TOUR, circle it for a moment, then go on
-	 * to the next; after the last one, return to the centre and its slow orbit.
-	 * Any input from the visitor (drag, zoom, a click on a note) ends it.
+	 * Flythrough: the camera glides low over the rooftops along ROUTE (Sudirman,
+	 * Semanggi, Gatot Subroto, Mega Kuningan, Rasuna Said), looking ahead, then
+	 * returns to the centre and its slow orbit. Any input from the visitor
+	 * (drag, zoom, a click on a note) ends it.
 	 */
 	export function startTour() {
-		if (!ready || !tourStops.length) return;
+		if (!ready || !routeReady) return;
 		pauseOrbit();
 		if (selectedId) onSelect(null);
 		touring = true;
-		tourIndex = 0;
 		onTour?.(true);
-		tourLeg();
+		void routeReady.then(() => {
+			if (!touring || !route) return;
+			travelled = 0;
+			tourTime = 0;
+			if (reducedMotion()) {
+				// No gliding: show the route's last view, then go home.
+				finishTour();
+				return;
+			}
+			// Ease into the start of the route, then glide (see glideStep).
+			const start = route.at[0];
+			const [dir, up] = lookAt(0);
+			viewer.camera.flyTo({
+				destination: start,
+				orientation: { direction: dir, up },
+				duration: 2.6,
+				easingFunction: C.EasingFunction.QUADRATIC_IN_OUT,
+				complete: () => {
+					if (touring) tourTime = 0.0001; // start gliding
+				}
+			});
+		});
 	}
 
 	export function stopTour() {
@@ -198,50 +236,168 @@
 		scheduleResume();
 	}
 
-	function tourLeg() {
-		if (!touring) return;
+	function finishTour() {
 		const still = reducedMotion();
-		const item = tourStops[tourIndex];
-		if (!item) {
-			endTour();
-			viewer.camera.flyToBoundingSphere(new C.BoundingSphere(home, 60), {
-				offset: new C.HeadingPitchRange(heading, orbitPitch, RANGE),
-				duration: still ? 0 : 4,
-				easingFunction: C.EasingFunction.QUADRATIC_IN_OUT,
-				complete: () => {
-					if (touring || placing || selectedId) return;
-					lock();
-					orbiting = !still;
-				}
-			});
-			return;
-		}
-		const { stop, at } = item;
-		activeLandmark = stop.landmark ?? null;
-		const h = C.Math.toRadians(stop.heading);
-		const p = C.Math.toRadians(stop.pitch);
-		viewer.camera.flyToBoundingSphere(new C.BoundingSphere(at, 60), {
-			offset: new C.HeadingPitchRange(h, p, stop.range),
-			duration: still ? 0 : stop.fly,
+		endTour();
+		viewer.camera.flyToBoundingSphere(new C.BoundingSphere(home, 60), {
+			offset: new C.HeadingPitchRange(viewer.camera.heading, orbitPitch, RANGE),
+			duration: still ? 0 : 3.5,
 			easingFunction: C.EasingFunction.QUADRATIC_IN_OUT,
 			complete: () => {
-				if (!touring) return;
-				target = at;
-				heading = h;
-				orbitPitch = p;
-				orbitRange = stop.range;
-				orbitSpeed = TOUR_DEG_PER_SEC;
+				if (touring || placing || selectedId) return;
+				heading = viewer.camera.heading;
 				lock();
 				orbiting = !still;
-				tourTimer = setTimeout(() => {
-					if (!touring) return;
-					orbiting = false;
-					viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);
-					tourIndex++;
-					tourLeg();
-				}, stop.dwell);
 			}
 		});
+	}
+
+	/** Position on the route `d` metres from its start (clamped). */
+	function routeAt(d: number, out: CesiumNS) {
+		const r = route as Route;
+		if (d <= 0) return C.Cartesian3.clone(r.at[0], out);
+		const last = r.at.length - 1;
+		if (d >= r.total) {
+			// past the end: carry on in the direction of the last segment
+			const dir = C.Cartesian3.subtract(r.at[last], r.at[last - 1], new C.Cartesian3());
+			C.Cartesian3.normalize(dir, dir);
+			return C.Cartesian3.add(
+				r.at[last],
+				C.Cartesian3.multiplyByScalar(dir, d - r.total, dir),
+				out
+			);
+		}
+		let lo = 0;
+		let hi = last;
+		while (hi - lo > 1) {
+			const mid = (lo + hi) >> 1;
+			if (r.along[mid] <= d) lo = mid;
+			else hi = mid;
+		}
+		const t = (d - r.along[lo]) / Math.max(1e-6, r.along[hi] - r.along[lo]);
+		return C.Cartesian3.lerp(r.at[lo], r.at[hi], t, out);
+	}
+
+	const scratchA = { pos: null as CesiumNS, ahead: null as CesiumNS };
+	/** Camera direction and up vector at `d` metres along the route: ahead and a little down. */
+	function lookAt(d: number): [CesiumNS, CesiumNS] {
+		scratchA.pos = routeAt(d, scratchA.pos ?? new C.Cartesian3());
+		scratchA.ahead = routeAt(d + LOOK_AHEAD, scratchA.ahead ?? new C.Cartesian3());
+		const ahead = C.Cartographic.fromCartesian(scratchA.ahead);
+		const lowered = C.Cartesian3.fromRadians(
+			ahead.longitude,
+			ahead.latitude,
+			ahead.height - LOOK_DROP
+		);
+		const dir = C.Cartesian3.normalize(
+			C.Cartesian3.subtract(lowered, scratchA.pos, new C.Cartesian3()),
+			new C.Cartesian3()
+		);
+		const normal = C.Ellipsoid.WGS84.geodeticSurfaceNormal(scratchA.pos, new C.Cartesian3());
+		const right = C.Cartesian3.normalize(
+			C.Cartesian3.cross(dir, normal, new C.Cartesian3()),
+			new C.Cartesian3()
+		);
+		const up = C.Cartesian3.cross(right, dir, new C.Cartesian3());
+		return [dir, up];
+	}
+
+	/** One frame of the glide: speed up at the start, slow down near the end. */
+	function glideStep(dt: number) {
+		if (!route || tourTime <= 0) return;
+		tourTime += dt;
+		const left = route.total - travelled;
+		const ramp = Math.min(1, tourTime / 2.5, Math.max(0.12, left / (TOUR_SPEED * 1.6)));
+		travelled += TOUR_SPEED * ramp * dt;
+		speed = ramp;
+		if (travelled >= route.total) {
+			finishTour();
+			return;
+		}
+		const [direction, up] = lookAt(travelled);
+		viewer.camera.setView({ destination: scratchA.pos, orientation: { direction, up } });
+		const i = Math.min(
+			route.near.length - 1,
+			Math.round((travelled / route.total) * (route.near.length - 1))
+		);
+		if (activeLandmark !== route.near[i]) activeLandmark = route.near[i];
+	}
+
+	/**
+	 * Samples the route into a smooth glide path at TOUR_CLEARANCE above the
+	 * highest roof nearby (measured on the loaded 3D city), never lower than
+	 * 90 m above the ground; TOUR_FALLBACK_ALTITUDE where roofs can't be read.
+	 */
+	async function buildRoute(scene: CesiumNS, ground: number[], city: CesiumNS | null) {
+		const n = ROUTE.length;
+		const spline = new C.CatmullRomSpline({
+			times: ROUTE.map((_, i) => i / (n - 1)),
+			points: ROUTE.map((r) => C.Cartesian3.fromDegrees(r.point[0], r.point[1], 0))
+		});
+		const S = 240;
+		const cartos: CesiumNS[] = [];
+		const groundAt: number[] = [];
+		for (let k = 0; k <= S; k++) {
+			const t = k / S;
+			const c = C.Cartographic.fromCartesian(spline.evaluate(t));
+			cartos.push(c);
+			const f = t * (n - 1);
+			const i = Math.min(n - 2, Math.floor(f));
+			groundAt.push((ground[i] ?? 0) + ((ground[i + 1] ?? 0) - (ground[i] ?? 0)) * (f - i));
+		}
+
+		// Roof heights at every 6th point (the tallest building under the path)
+		const STEP = 6;
+		let roofs: (number | undefined)[] | null = null;
+		if (city && scene.sampleHeightSupported) {
+			const probes = cartos
+				.filter((_, k) => k % STEP === 0)
+				.map((c) => new C.Cartographic(c.longitude, c.latitude));
+			const timeout = new Promise<null>((r) => setTimeout(() => r(null), 7000));
+			const sampled = await Promise.race([
+				scene.sampleHeightMostDetailed(probes, [], 30).catch(() => null),
+				timeout
+			]);
+			if (sampled) roofs = (sampled as CesiumNS[]).map((c) => c?.height);
+		}
+		let alt = cartos.map((_, k) => {
+			const floor = groundAt[k] + 90;
+			if (!roofs) return groundAt[k] + TOUR_FALLBACK_ALTITUDE;
+			const j = Math.round(k / STEP);
+			let top = -Infinity;
+			for (let w = j - 1; w <= j + 1; w++) {
+				const h = roofs[w];
+				if (h !== undefined && Number.isFinite(h)) top = Math.max(top, h);
+			}
+			return Number.isFinite(top) ? Math.max(floor, top + TOUR_CLEARANCE) : floor + 200;
+		});
+		// Smooth the heights so the camera doesn't bob over every roof
+		for (let pass = 0; pass < 3; pass++) {
+			alt = alt.map((_, k) => {
+				let sum = 0;
+				let cnt = 0;
+				for (let w = k - 6; w <= k + 6; w++) {
+					if (w < 0 || w >= alt.length) continue;
+					sum += alt[w];
+					cnt++;
+				}
+				return Math.max(alt[k], sum / cnt);
+			});
+		}
+
+		const at = cartos.map((c, k) => C.Cartesian3.fromRadians(c.longitude, c.latitude, alt[k]));
+		const along = [0];
+		for (let k = 1; k < at.length; k++)
+			along.push(along[k - 1] + C.Cartesian3.distance(at[k - 1], at[k]));
+		const marks = ROUTE.flatMap((r) =>
+			r.landmark ? [{ id: r.landmark, at: C.Cartesian3.fromDegrees(r.point[0], r.point[1]) }] : []
+		);
+		const near = cartos.map((c) => {
+			const flat = C.Cartesian3.fromRadians(c.longitude, c.latitude, 0);
+			const hit = marks.find((m) => C.Cartesian3.distance(m.at, flat) < 450);
+			return hit ? hit.id : null;
+		});
+		route = { at, along, total: along[along.length - 1], near };
 	}
 
 	/** True the first time this is asked in a browser session (then remembered). */
@@ -389,6 +545,58 @@
 		activeLandmark = LANDMARKS[i].id;
 	}
 
+	/**
+	 * Night grade for the whole frame (the photo tiles are daylight photos):
+	 * dark blue-grey shadows, warm light kept in the brightest surfaces, a soft
+	 * vignette, a light bloom, and a radial blur that grows with flying speed.
+	 */
+	function addNightLook(scene: CesiumNS) {
+		scene.postProcessStages.add(
+			new C.PostProcessStage({
+				name: 'jejak_night',
+				fragmentShader: `
+					uniform sampler2D colorTexture;
+					in vec2 v_textureCoordinates;
+					void main() {
+						vec4 c = texture(colorTexture, v_textureCoordinates);
+						float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+						vec3 night = c.rgb * vec3(0.30, 0.36, 0.58) + vec3(0.008, 0.012, 0.035);
+						vec3 lights = smoothstep(0.6, 0.95, l) * c.rgb * vec3(1.15, 0.85, 0.5);
+						vec3 g = night + lights;
+						float v = smoothstep(0.9, 0.3, length(v_textureCoordinates - 0.5));
+						out_FragColor = vec4(g * mix(0.5, 1.0, v), c.a);
+					}`
+			})
+		);
+		scene.postProcessStages.add(
+			new C.PostProcessStage({
+				name: 'jejak_speed',
+				fragmentShader: `
+					uniform sampler2D colorTexture;
+					uniform float strength;
+					in vec2 v_textureCoordinates;
+					void main() {
+						vec2 d = v_textureCoordinates - vec2(0.5);
+						vec4 sum = vec4(0.0);
+						for (int i = 0; i < 10; i++) {
+							float t = float(i) / 9.0;
+							sum += texture(colorTexture, v_textureCoordinates - d * strength * t);
+						}
+						out_FragColor = sum / 10.0;
+					}`,
+				uniforms: { strength: () => speed * MAX_SPEED_BLUR }
+			})
+		);
+		const bloom = scene.postProcessStages.bloom;
+		bloom.enabled = true;
+		bloom.uniforms.glowOnly = false;
+		bloom.uniforms.contrast = 119;
+		bloom.uniforms.brightness = -0.35;
+		bloom.uniforms.delta = 0.9;
+		bloom.uniforms.sigma = 3.0;
+		bloom.uniforms.stepSize = 1.0;
+	}
+
 	onMount(() => {
 		let destroyed = false;
 		let handler: CesiumNS;
@@ -404,9 +612,9 @@
 			const hasIon = !!token;
 			if (hasIon) C.Ion.defaultAccessToken = token;
 			hasTerrain = hasIon;
-			// Match the basemap to the site theme: Esri's dark canvas at night.
-			const night = document.documentElement.classList.contains('dark');
-			const basemap = night ? 'World_Dark_Gray_Base' : 'World_Light_Gray_Base';
+			// Night look in both site themes (the flythrough is a city at night):
+			// Esri's dark canvas under the 3D city.
+			const basemap = 'World_Dark_Gray_Base';
 			try {
 				viewer = new C.Viewer(container, {
 					baseLayer: new C.ImageryLayer(
@@ -415,7 +623,7 @@
 							maximumLevel: 16,
 							credit: 'Esri, HERE, Garmin, © OpenStreetMap contributors'
 						}),
-						{ alpha: night ? 0.8 : 0.62 }
+						{ alpha: 0.85 }
 					),
 					terrain: hasIon ? C.Terrain.fromWorldTerrain() : undefined,
 					animation: false,
@@ -441,7 +649,7 @@
 			viewer.clock.currentTime = C.JulianDate.fromIso8601('2026-09-01T03:30:00Z'); // midday WIB
 			viewer.clock.shouldAnimate = false;
 			const scene = viewer.scene;
-			const bg = C.Color.fromCssColorString(css('--background', '#e9e6df'));
+			const bg = C.Color.fromCssColorString(NIGHT_BG);
 			scene.backgroundColor = bg;
 			scene.skyBox.show = false;
 			scene.sun.show = false;
@@ -453,27 +661,48 @@
 			scene.fog.density = 0.0005;
 			scene.highDynamicRange = false;
 			scene.postProcessStages.fxaa.enabled = true;
+			addNightLook(scene);
 
 			const primary = C.Color.fromCssColorString(css('--primary', '#2b4c80'));
-			let buildings = false;
+			// 3D city: Google's photo-textured tiles through Cesium ion, or Cesium
+			// OSM Buildings (plain boxes) if those aren't available to the token.
+			let city: CesiumNS = null;
 			if (hasIon) {
 				try {
-					scene.primitives.add(
-						await C.createOsmBuildingsAsync({
-							style: new C.Cesium3DTileStyle({
-								color: `color('${css('--map-building', '#e4ddd0')}')`
-							})
-						})
-					);
-					buildings = true;
+					city = await C.createGooglePhotorealistic3DTileset(undefined, {
+						showCreditsOnScreen: true
+					});
+					scene.primitives.add(city);
+					scene.globe.show = false;
+					photoreal = true;
 				} catch (error) {
-					console.error('Jejak: OSM buildings unavailable', error);
+					console.warn('Jejak: photorealistic tiles unavailable, using OSM buildings', error);
+					city = null;
+				}
+				if (!city) {
+					try {
+						city = await C.createOsmBuildingsAsync({
+							style: new C.Cesium3DTileStyle({
+								color: {
+									conditions: [
+										["${feature['cesium#estimatedHeight']} > 90", "color('#33405e')"],
+										['true', "color('#1c2333')"]
+									]
+								}
+							})
+						});
+						scene.primitives.add(city);
+					} catch (error) {
+						console.error('Jejak: OSM buildings unavailable', error);
+					}
 				}
 			}
+			const buildings = !!city;
 			if (destroyed) return;
 
 			// Highlighted places: a dashed ring on the ground in the site's editing style
-			const TERRAIN = C.ClassificationType.TERRAIN;
+			// BOTH: on the terrain and on the 3D city (the photo tiles are the ground)
+			const TERRAIN = C.ClassificationType.BOTH;
 			const centres: [number, number][] = LANDMARKS.map((lm) => {
 				const [lon, lat] = lm.point;
 				const dLat = lm.radius / 111320;
@@ -504,10 +733,9 @@
 			});
 
 			landmarkCentres = centres;
-			const tourPoints = TOUR.map(tourPoint);
 			const sampleAt: [number, number][] = [
 				...centres,
-				...tourPoints,
+				...ROUTE.map((r) => r.point),
 				[JEJAK_CENTER.lon, JEJAK_CENTER.lat]
 			];
 			let heights: number[] = sampleAt.map(() => 0);
@@ -524,12 +752,10 @@
 			anchors = centres.map(([lon, lat], i) =>
 				C.Cartesian3.fromDegrees(lon, lat, (heights[i] ?? 0) + 2)
 			);
-			tourStops = TOUR.map((stop, i) => {
-				const [lon, lat] = tourPoints[i];
-				return {
-					stop,
-					at: C.Cartesian3.fromDegrees(lon, lat, heights[centres.length + i] ?? groundOffset)
-				};
+			const routeGround = ROUTE.map((_, i) => heights[centres.length + i] ?? groundOffset);
+			// Built in the background: the roof heights need the city's tiles loaded.
+			routeReady = buildRoute(scene, routeGround, city).catch((error) => {
+				console.error('Jejak: flythrough route unavailable', error);
 			});
 
 			// Visitor notes: a dot per note; the text is shown in balloons (below)
@@ -689,8 +915,12 @@
 				const t = performance.now();
 				const dt = Math.min((t - last) / 1000, 0.1);
 				last = t;
+				if (touring) {
+					if (!document.hidden) glideStep(dt);
+					return;
+				}
 				if (!orbiting || document.hidden) return;
-				heading += C.Math.toRadians(orbitSpeed) * dt;
+				heading += C.Math.toRadians(ORBIT_DEG_PER_SEC) * dt;
 				lock();
 			});
 
@@ -729,7 +959,6 @@
 			destroyed = true;
 			touring = false;
 			clearTimeout(resumeTimer);
-			clearTimeout(tourTimer);
 			handler?.destroy();
 			if (viewer && !viewer.isDestroyed()) viewer.destroy();
 		};
@@ -798,7 +1027,8 @@
 
 <style>
 	.jejak-globe :global(.cesium-viewer-bottom) {
-		opacity: 0.55;
+		/* keep the map credits (Google, Cesium, OSM) readable */
+		opacity: 0.85;
 		transform: scale(0.85);
 		transform-origin: left bottom;
 	}
