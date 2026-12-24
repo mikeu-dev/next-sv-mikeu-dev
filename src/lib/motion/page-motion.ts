@@ -38,6 +38,18 @@ export function setupPageMotion(
 			};
 			const all = (sel: string, scope: ParentNode = root) =>
 				Array.from(scope.querySelectorAll<HTMLElement>(sel));
+			// One-shot entrances: what is already on screen plays right away (after a
+			// client-side navigation the tiles are still clearing, hence the delay),
+			// the rest waits for its ScrollTrigger. A trigger that is already active
+			// when it is created can miss its first play, which left headlines
+			// hidden after a navigation.
+			const onView = (el: Element, start: string) => {
+				const now = el.getBoundingClientRect().top < fold;
+				return {
+					delay: now ? 0.25 : 0,
+					scrollTrigger: now ? undefined : { trigger: el, start, once: true }
+				};
+			};
 
 			// Panels: one ScrollTrigger per panel, animated in batches so a row of
 			// cards that enters together staggers left to right.
@@ -90,9 +102,7 @@ export function setupPageMotion(
 								paddingBottom: '0.18em',
 								marginBottom: '-0.18em'
 							});
-							const tl = gsap.timeline({
-								scrollTrigger: { trigger: el, start: 'clamp(top 90%)', once: true }
-							});
+							const tl = gsap.timeline(onView(el, 'clamp(top 90%)'));
 							tl.from(self.lines, {
 								yPercent: 120,
 								duration: 1,
@@ -259,7 +269,7 @@ export function setupPageMotion(
 							revealDelay: 0.2,
 							speed: 0.6
 						},
-						scrollTrigger: { trigger: el, start: 'clamp(top 92%)', once: true }
+						...onView(el, 'clamp(top 92%)')
 					});
 				});
 
@@ -282,7 +292,7 @@ export function setupPageMotion(
 						ease: 'power2.out',
 						snap: { v: 1 },
 						onUpdate: () => (el.textContent = head + n.v + tail),
-						scrollTrigger: { trigger: el, start: 'clamp(top 90%)', once: true }
+						...onView(el, 'clamp(top 90%)')
 					});
 				});
 			all('[data-bar]')
@@ -293,7 +303,7 @@ export function setupPageMotion(
 						transformOrigin: '0% 50%',
 						duration: 1.4,
 						ease: 'power2.out',
-						scrollTrigger: { trigger: bar, start: 'clamp(top 90%)', once: true }
+						...onView(bar, 'clamp(top 90%)')
 					})
 				);
 
