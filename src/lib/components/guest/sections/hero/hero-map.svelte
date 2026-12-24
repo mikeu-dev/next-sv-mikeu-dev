@@ -289,7 +289,7 @@
 	{/if}
 	<!-- Wind at our height: clouds and birds pass between the camera and the
 	     city, which is what makes it read as a view from above. -->
-	<div class="absolute inset-0 overflow-hidden">
+	<div data-hero-sky class="absolute inset-0 overflow-hidden">
 		{#each CLOUDS as c, i (i)}
 			<div class="hero-drift" style="animation-duration: {c.dur}s; animation-delay: {c.delay}s">
 				<div class="hero-cloud" style="top: {c.y}%; width: {c.w}%"></div>

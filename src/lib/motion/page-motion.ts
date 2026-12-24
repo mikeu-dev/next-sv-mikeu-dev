@@ -111,6 +111,52 @@ export function setupPageMotion(
 					});
 				});
 
+			// Home hero camera (desktop). The cursor steers a slight parallax:
+			// the city drifts against the pointer and the clouds, being nearer the
+			// camera, drift further. Scrolling away pushes the camera in and lets the
+			// city sink, while the clouds rush up past the lens.
+			const hero = root.querySelector<HTMLElement>('[data-hero]');
+			const cam = hero?.querySelector<HTMLElement>('[data-hero-cam]');
+			const sky = hero?.querySelector<HTMLElement>('[data-hero-sky]');
+			let offHero = () => {};
+			if (hero && cam && hero.offsetWidth) {
+				// Overscan so the edges never show while the layers move.
+				gsap.set(cam, { scale: 1.04, transformOrigin: '50% 55%' });
+				if (sky) gsap.set(sky, { scale: 1.12, transformOrigin: '50% 50%' });
+				if (matchMedia('(pointer: fine)').matches) {
+					const camX = gsap.quickTo(cam, 'x', { duration: 1.2, ease: 'power3.out' });
+					const camY = gsap.quickTo(cam, 'y', { duration: 1.2, ease: 'power3.out' });
+					const skyX = sky && gsap.quickTo(sky, 'x', { duration: 1.6, ease: 'power3.out' });
+					const skyY = sky && gsap.quickTo(sky, 'y', { duration: 1.6, ease: 'power3.out' });
+					const onMove = (e: PointerEvent) => {
+						const r = hero.getBoundingClientRect();
+						const dx = (e.clientX - r.left) / r.width - 0.5;
+						const dy = (e.clientY - r.top) / r.height - 0.5;
+						camX(dx * -22);
+						camY(dy * -14);
+						skyX?.(dx * -64);
+						skyY?.(dy * -36);
+					};
+					const onLeave = () => {
+						camX(0);
+						camY(0);
+						skyX?.(0);
+						skyY?.(0);
+					};
+					hero.addEventListener('pointermove', onMove);
+					hero.addEventListener('pointerleave', onLeave);
+					offHero = () => {
+						hero.removeEventListener('pointermove', onMove);
+						hero.removeEventListener('pointerleave', onLeave);
+					};
+				}
+				const out = gsap.timeline({
+					scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: 0.6 }
+				});
+				out.to(cam, { scale: 1.2, yPercent: 14, ease: 'none' }, 0);
+				if (sky) out.to(sky, { yPercent: -30, scale: 1.3, opacity: 0.4, ease: 'none' }, 0);
+			}
+
 			// Page header: the map scene sinks slower than the page (depth), and
 			// after a client-side navigation the card enters over it.
 			const ph = root.querySelector<HTMLElement>('[data-ph]');
@@ -144,7 +190,12 @@ export function setupPageMotion(
 								scaleY: 1,
 								transformOrigin: '50% 0%',
 								ease: 'none',
-								scrollTrigger: { trigger: ol, start: 'top 75%', end: 'bottom 65%', scrub: 0.6 }
+								scrollTrigger: {
+									trigger: ol,
+									start: 'top 75%',
+									end: 'clamp(bottom 65%)',
+									scrub: 0.6
+								}
 							}
 						);
 					all('[data-route-stop]', ol).forEach((stop) =>
@@ -193,6 +244,31 @@ export function setupPageMotion(
 				});
 			});
 
+			// Pill buttons lean toward the cursor a little, like a pin pulled by a
+			// magnet, and settle back when it leaves.
+			const offMagnets: (() => void)[] = [];
+			if (matchMedia('(pointer: fine)').matches) {
+				all('.btn-pill-solid, .btn-pill-line').forEach((btn) => {
+					const toX = gsap.quickTo(btn, 'x', { duration: 0.5, ease: 'power3.out' });
+					const toY = gsap.quickTo(btn, 'y', { duration: 0.5, ease: 'power3.out' });
+					const move = (e: PointerEvent) => {
+						const r = btn.getBoundingClientRect();
+						toX(gsap.utils.clamp(-8, 8, (e.clientX - r.left - r.width / 2) * 0.25));
+						toY(gsap.utils.clamp(-6, 6, (e.clientY - r.top - r.height / 2) * 0.3));
+					};
+					const leave = () => {
+						toX(0);
+						toY(0);
+					};
+					btn.addEventListener('pointermove', move);
+					btn.addEventListener('pointerleave', leave);
+					offMagnets.push(() => {
+						btn.removeEventListener('pointermove', move);
+						btn.removeEventListener('pointerleave', leave);
+					});
+				});
+			}
+
 			// Footer wordmark rises onto its baseline as the footer scrolls in.
 			const wordmark = root.querySelector('[data-wordmark]');
 			if (wordmark && late(wordmark))
@@ -203,12 +279,16 @@ export function setupPageMotion(
 					scrollTrigger: {
 						trigger: wordmark,
 						start: 'top bottom',
-						end: 'bottom bottom',
+						// clamp(): the page can't scroll far enough for the wordmark's
+						// bottom to meet the viewport's, so finish at the page end.
+						end: 'clamp(bottom bottom)',
 						scrub: 0.5
 					}
 				});
 
 			return () => {
+				offHero();
+				offMagnets.forEach((off) => off());
 				root.removeEventListener('focusin', onFocus);
 				tracks.forEach((track) => (track.style.animation = ''));
 			};

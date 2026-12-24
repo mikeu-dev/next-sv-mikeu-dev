@@ -45,6 +45,12 @@ export function connectLenis(instance: Lenis | undefined) {
 	syncLenis();
 }
 
+/** Smooth-scroll to a page offset, through Lenis when it runs the page. */
+export function scrollToY(y: number) {
+	if (lenis) lenis.scrollTo(y, { duration: 1.1 });
+	else window.scrollTo({ top: y, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+
 /** GSAP core + ScrollTrigger + SplitText, loaded and registered once. */
 export function loadMotion(): Promise<Motion> {
 	loading ??= Promise.all([
