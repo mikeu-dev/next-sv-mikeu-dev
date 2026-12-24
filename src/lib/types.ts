@@ -125,3 +125,17 @@ export interface Footprint {
 	/** ISO timestamp */
 	createdAt: string;
 }
+
+/** A main road of the Jejak area, from OpenStreetMap (see /api/jejak/roads). */
+export type JejakRoadKind = 'motorway' | 'trunk' | 'primary' | 'secondary' | 'tertiary';
+export interface JejakRoad {
+	k: JejakRoadKind;
+	/** a slip road or ramp (OSM *_link) */
+	link: boolean;
+	/** one-way (one carriageway of a divided road, or a roundabout) */
+	o: boolean;
+	/** number of lanes, when mapped */
+	l?: number;
+	/** [lon, lat] points */
+	g: [number, number][];
+}

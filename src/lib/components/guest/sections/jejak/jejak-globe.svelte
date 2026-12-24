@@ -15,6 +15,8 @@
 	import { onMount } from 'svelte';
 	import type { Footprint } from '#lib/types.js';
 	import { loadCesium, type CesiumNS } from './cesium-loader.js';
+	import { createEcosystem, type Ecosystem } from './ecosystem.js';
+	import type { JejakRoad } from '#lib/types.js';
 	import {
 		LANDMARKS,
 		LANDMARK_ICONS,
@@ -22,6 +24,7 @@
 		ROUTE,
 		TOUR_SPEED,
 		TOUR_CLEARANCE,
+		TOUR_STREET_ALTITUDE,
 		TOUR_FALLBACK_ALTITUDE,
 		formatCoords
 	} from './landmarks.js';
@@ -59,8 +62,9 @@
 		onTour?: (touring: boolean) => void;
 	} = $props();
 
-	const RANGE = 1300;
-	const PITCH_DEG = -40;
+	/** resting view: close in, so only the streets around the centre are drawn */
+	const RANGE = 800;
+	const PITCH_DEG = -30;
 	const ORBIT_DEG_PER_SEC = 1.5;
 	const RESUME_AFTER_MS = 6000;
 	const LABEL_FADE = [2600, 4200] as const;
@@ -69,8 +73,10 @@
 	/** at most this many note balloons at once; the rest show as dots until you zoom in */
 	const MAX_NOTE_BALLOONS = 40;
 	/** the flythrough looks this far ahead (m) and this much lower (m) */
-	const LOOK_AHEAD = 280;
-	const LOOK_DROP = 70;
+	const LOOK_AHEAD = 150;
+	const LOOK_DROP = 14;
+	/** road kinds the flythrough follows */
+	const MAIN_ROADS = new Set(['motorway', 'trunk', 'primary', 'secondary']);
 	/** strongest radial "speed" blur, as a share of the distance to the frame's centre */
 	const MAX_SPEED_BLUR = 0.045;
 	/** night look: the map's own colours */
@@ -117,6 +123,7 @@
 	let tourTime = 0;
 	/** 0..1, drives the speed blur post effect */
 	let speed = 0;
+	let ecosystem: Ecosystem | null = null;
 
 	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -323,55 +330,117 @@
 		if (activeLandmark !== route.near[i]) activeLandmark = route.near[i];
 	}
 
+	/** Nearest point (lon, lat in degrees) on the given roads within `max` metres, or null. */
+	function snapToRoads(lon: number, lat: number, roads: JejakRoad[], max = 140) {
+		const kx = 111320 * Math.cos((lat * Math.PI) / 180);
+		const ky = 111320;
+		let best: [number, number] | null = null;
+		let bestD = max;
+		for (const road of roads) {
+			const g = road.g;
+			for (let i = 1; i < g.length; i++) {
+				const ax = (g[i - 1][0] - lon) * kx;
+				const ay = (g[i - 1][1] - lat) * ky;
+				const bx = (g[i][0] - lon) * kx;
+				const by = (g[i][1] - lat) * ky;
+				const dx = bx - ax;
+				const dy = by - ay;
+				const len2 = dx * dx + dy * dy || 1;
+				const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
+				const px = ax + dx * t;
+				const py = ay + dy * t;
+				const d = Math.hypot(px, py);
+				if (d < bestD) {
+					bestD = d;
+					best = [lon + px / kx, lat + py / ky];
+				}
+			}
+		}
+		return best;
+	}
+
 	/**
-	 * Samples the route into a smooth glide path at TOUR_CLEARANCE above the
-	 * highest roof nearby (measured on the loaded 3D city), never lower than
-	 * 90 m above the ground; TOUR_FALLBACK_ALTITUDE where roofs can't be read.
+	 * Samples the route into a smooth glide path. With the streets loaded, the
+	 * path is snapped onto the main roads and flown at TOUR_STREET_ALTITUDE,
+	 * rising TOUR_CLEARANCE over anything taller under it (a flyover, a roof
+	 * where the snap missed). Without them: over the rooftops, or at
+	 * TOUR_FALLBACK_ALTITUDE where roofs can't be read either.
 	 */
-	async function buildRoute(scene: CesiumNS, ground: number[], city: CesiumNS | null) {
+	async function buildRoute(
+		scene: CesiumNS,
+		ground: number[],
+		city: CesiumNS | null,
+		roads: JejakRoad[]
+	) {
 		const n = ROUTE.length;
 		const spline = new C.CatmullRomSpline({
 			times: ROUTE.map((_, i) => i / (n - 1)),
 			points: ROUTE.map((r) => C.Cartesian3.fromDegrees(r.point[0], r.point[1], 0))
 		});
-		const S = 240;
-		const cartos: CesiumNS[] = [];
+		const main = roads.filter((r) => MAIN_ROADS.has(r.k) && !r.link);
+		const S = 360;
+		let lonlat: [number, number][] = [];
 		const groundAt: number[] = [];
+		let snapped = 0;
 		for (let k = 0; k <= S; k++) {
 			const t = k / S;
 			const c = C.Cartographic.fromCartesian(spline.evaluate(t));
-			cartos.push(c);
+			const lon = C.Math.toDegrees(c.longitude);
+			const lat = C.Math.toDegrees(c.latitude);
+			const on = main.length ? snapToRoads(lon, lat, main) : null;
+			if (on) snapped++;
+			lonlat.push(on ?? [lon, lat]);
 			const f = t * (n - 1);
 			const i = Math.min(n - 2, Math.floor(f));
 			groundAt.push((ground[i] ?? 0) + ((ground[i + 1] ?? 0) - (ground[i] ?? 0)) * (f - i));
 		}
+		const street = snapped > S * 0.6;
+		if (street) {
+			// Smooth the snapped line so the camera doesn't hop between carriageways
+			for (let pass = 0; pass < 2; pass++) {
+				lonlat = lonlat.map((p, k) => {
+					let x = 0;
+					let y = 0;
+					let cnt = 0;
+					for (let w = k - 3; w <= k + 3; w++) {
+						const q = lonlat[w];
+						if (!q) continue;
+						x += q[0];
+						y += q[1];
+						cnt++;
+					}
+					return k === 0 || k === S ? p : ([x / cnt, y / cnt] as [number, number]);
+				});
+			}
+		}
 
-		// Roof heights at every 6th point (the tallest building under the path)
-		const STEP = 6;
-		let roofs: (number | undefined)[] | null = null;
+		// Heights of whatever stands under the path (road, flyover, roof)
+		const STEP = 3;
+		let tops: (number | undefined)[] | null = null;
 		if (city && scene.sampleHeightSupported) {
-			const probes = cartos
+			const probes = lonlat
 				.filter((_, k) => k % STEP === 0)
-				.map((c) => new C.Cartographic(c.longitude, c.latitude));
-			const timeout = new Promise<null>((r) => setTimeout(() => r(null), 7000));
+				.map(([lon, lat]) => C.Cartographic.fromDegrees(lon, lat));
+			const timeout = new Promise<null>((r) => setTimeout(() => r(null), 8000));
 			const sampled = await Promise.race([
-				scene.sampleHeightMostDetailed(probes, [], 30).catch(() => null),
+				scene.sampleHeightMostDetailed(probes, [], street ? 14 : 30).catch(() => null),
 				timeout
 			]);
-			if (sampled) roofs = (sampled as CesiumNS[]).map((c) => c?.height);
+			if (sampled) tops = (sampled as CesiumNS[]).map((c) => c?.height);
 		}
-		let alt = cartos.map((_, k) => {
-			const floor = groundAt[k] + 90;
-			if (!roofs) return groundAt[k] + TOUR_FALLBACK_ALTITUDE;
+		let alt = lonlat.map((_, k) => {
+			const base = groundAt[k] + (street ? TOUR_STREET_ALTITUDE : 90);
+			if (!tops) return street ? base : groundAt[k] + TOUR_FALLBACK_ALTITUDE;
 			const j = Math.round(k / STEP);
 			let top = -Infinity;
 			for (let w = j - 1; w <= j + 1; w++) {
-				const h = roofs[w];
+				const h = tops[w];
 				if (h !== undefined && Number.isFinite(h)) top = Math.max(top, h);
 			}
-			return Number.isFinite(top) ? Math.max(floor, top + TOUR_CLEARANCE) : floor + 200;
+			if (!Number.isFinite(top)) return street ? base : base + 200;
+			return Math.max(base, top + (street ? TOUR_CLEARANCE : 45));
 		});
-		// Smooth the heights so the camera doesn't bob over every roof
+		// Ease the heights so the camera rises before an obstacle and doesn't bob
 		for (let pass = 0; pass < 3; pass++) {
 			alt = alt.map((_, k) => {
 				let sum = 0;
@@ -385,16 +454,16 @@
 			});
 		}
 
-		const at = cartos.map((c, k) => C.Cartesian3.fromRadians(c.longitude, c.latitude, alt[k]));
+		const at = lonlat.map(([lon, lat], k) => C.Cartesian3.fromDegrees(lon, lat, alt[k]));
 		const along = [0];
 		for (let k = 1; k < at.length; k++)
 			along.push(along[k - 1] + C.Cartesian3.distance(at[k - 1], at[k]));
 		const marks = ROUTE.flatMap((r) =>
 			r.landmark ? [{ id: r.landmark, at: C.Cartesian3.fromDegrees(r.point[0], r.point[1]) }] : []
 		);
-		const near = cartos.map((c) => {
-			const flat = C.Cartesian3.fromRadians(c.longitude, c.latitude, 0);
-			const hit = marks.find((m) => C.Cartesian3.distance(m.at, flat) < 450);
+		const near = lonlat.map(([lon, lat]) => {
+			const flat = C.Cartesian3.fromDegrees(lon, lat, 0);
+			const hit = marks.find((m) => C.Cartesian3.distance(m.at, flat) < 350);
 			return hit ? hit.id : null;
 		});
 		route = { at, along, total: along[along.length - 1], near };
@@ -600,6 +669,10 @@
 	onMount(() => {
 		let destroyed = false;
 		let handler: CesiumNS;
+		const roadsLoading: Promise<JejakRoad[]> = fetch('/api/jejak/roads')
+			.then((r) => (r.ok ? r.json() : { roads: [] }))
+			.then((j: { roads?: JejakRoad[] }) => (Array.isArray(j.roads) ? j.roads : []))
+			.catch(() => []);
 		(async () => {
 			try {
 				C = await loadCesium();
@@ -658,7 +731,10 @@
 			scene.globe.showGroundAtmosphere = false;
 			scene.globe.baseColor = bg;
 			scene.globe.depthTestAgainstTerrain = hasIon;
-			scene.fog.density = 0.0005;
+			// Thicker night haze: hides the far city, and Cesium skips the tiles it hides
+			scene.fog.density = 0.0016;
+			scene.fog.screenSpaceErrorFactor = 4;
+			scene.fog.minimumBrightness = 0.02;
 			scene.highDynamicRange = false;
 			scene.postProcessStages.fxaa.enabled = true;
 			addNightLook(scene);
@@ -670,7 +746,10 @@
 			if (hasIon) {
 				try {
 					city = await C.createGooglePhotorealistic3DTileset(undefined, {
-						showCreditsOnScreen: true
+						showCreditsOnScreen: true,
+						// a little less detail in the distance: fewer tiles to load and draw
+						maximumScreenSpaceError: 20,
+						dynamicScreenSpaceError: true
 					});
 					scene.primitives.add(city);
 					scene.globe.show = false;
@@ -754,7 +833,17 @@
 			);
 			const routeGround = ROUTE.map((_, i) => heights[centres.length + i] ?? groundOffset);
 			// Built in the background: the roof heights need the city's tiles loaded.
-			routeReady = buildRoute(scene, routeGround, city).catch((error) => {
+			// Streets (OSM, cached by our API): snap the flythrough onto them and
+			// generate the street life. The map works without them.
+			const roads = await Promise.race([
+				roadsLoading,
+				new Promise<JejakRoad[]>((r) => setTimeout(() => r([]), 8000))
+			]);
+			if (destroyed) return;
+			if (roads.length && hasIon) {
+				ecosystem = createEcosystem(C, scene, roads, groundOffset + 2.5, reducedMotion());
+			}
+			routeReady = buildRoute(scene, routeGround, city, roads).catch((error) => {
 				console.error('Jejak: flythrough route unavailable', error);
 			});
 
@@ -781,7 +870,9 @@
 					if (!el) return;
 					const p = toWindow(scene, anchor, scratch);
 					const d = C.Cartesian3.distance(camPos, anchor);
-					if (!p || d > LABEL_FADE[1]) {
+					// During the flythrough only the place being passed shows its label
+					const passing = touring && LANDMARKS[i].id !== activeLandmark;
+					if (!p || d > LABEL_FADE[1] || passing) {
 						el.style.visibility = 'hidden';
 						return;
 					}
@@ -891,7 +982,7 @@
 					destination: C.Cartesian3.fromDegrees(
 						JEJAK_CENTER.lon,
 						JEJAK_CENTER.lat - 0.05,
-						groundOffset + 14000
+						groundOffset + 3500
 					),
 					orientation: { heading, pitch: C.Math.toRadians(-62), roll: 0 }
 				});
@@ -915,6 +1006,9 @@
 				const t = performance.now();
 				const dt = Math.min((t - last) / 1000, 0.1);
 				last = t;
+				if (ecosystem && !document.hidden && (touring || orbiting)) {
+					ecosystem.update(dt);
+				}
 				if (touring) {
 					if (!document.hidden) glideStep(dt);
 					return;
@@ -926,7 +1020,7 @@
 
 			const ctrl = scene.screenSpaceCameraController;
 			ctrl.minimumZoomDistance = 150;
-			ctrl.maximumZoomDistance = 12000;
+			ctrl.maximumZoomDistance = 5000;
 			const userTookOver = () => {
 				pauseOrbit();
 				scheduleResume();
@@ -960,6 +1054,7 @@
 			touring = false;
 			clearTimeout(resumeTimer);
 			handler?.destroy();
+			ecosystem?.destroy();
 			if (viewer && !viewer.isDestroyed()) viewer.destroy();
 		};
 	});

@@ -46,11 +46,12 @@ export const LANDMARKS: Landmark[] = [
 export const JEJAK_CENTER = { lon: 106.8245, lat: -6.2205 } as const;
 
 /**
- * Flythrough route: the camera glides low along these points (a smooth curve
- * through them) at TOUR_SPEED, just above the rooftops, from the north end
- * of Jalan Sudirman via Semanggi and Gatot Subroto to Mega Kuningan, then
- * up Jalan H.R. Rasuna Said to LRT Setiabudi. Points are approximate road
- * positions; `landmark` highlights that place's label while the camera is near.
+ * Flythrough route: the camera glides at street height along a smooth curve
+ * through these points, snapped onto the real roads (OpenStreetMap), from
+ * the north end of Jalan Sudirman via Semanggi and Gatot Subroto to Mega
+ * Kuningan, then up Jalan H.R. Rasuna Said to LRT Setiabudi. The points are
+ * approximate road positions; `landmark` highlights that place's label while
+ * the camera is near.
  */
 export interface RoutePoint {
 	id: string;
@@ -70,11 +71,13 @@ export const ROUTE: RoutePoint[] = [
 	{ id: 'lrt-setiabudi', point: [106.8302, -6.2093], landmark: 'lrt-setiabudi' }
 ];
 
-/** Glide speed along the route, metres per second. */
-export const TOUR_SPEED = 120;
-/** Height of the camera above the highest roof under it, metres. */
-export const TOUR_CLEARANCE = 45;
-/** Camera height above the ground where roofs can't be measured, metres. */
+/** Glide speed along the route, metres per second (about 200 km/h). */
+export const TOUR_SPEED = 55;
+/** Camera height above the street while gliding along it, metres. */
+export const TOUR_STREET_ALTITUDE = 30;
+/** Clearance above anything taller under the path (a flyover, a roof), metres. */
+export const TOUR_CLEARANCE = 20;
+/** Camera height above the ground when the streets can't be loaded, metres. */
 export const TOUR_FALLBACK_ALTITUDE = 320;
 
 /** SVG path data (24×24, stroked) per landmark icon. */
