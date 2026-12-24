@@ -283,14 +283,14 @@
 			</div>
 			<div class="map-card map-reveal shard flex flex-col gap-3 p-6">
 				<span class="font-mono text-xs text-muted-foreground">{m.gis_fun_caffeine()}</span>
-				<span class="text-[34px] font-black">95%</span>
+				<span data-count class="text-[34px] font-black tabular-nums">95%</span>
 				<span class="h-2.5 overflow-hidden rounded-full bg-well">
-					<span class="block h-full w-[95%] rounded-full bg-route"></span>
+					<span data-bar class="block h-full w-[95%] rounded-full bg-route"></span>
 				</span>
 			</div>
 			<div class="map-card map-reveal shard flex flex-col gap-3 p-6">
 				<span class="font-mono text-xs text-muted-foreground">{m.gis_fun_ping()}</span>
-				<span class="text-[34px] font-black">12ms</span>
+				<span data-count class="text-[34px] font-black tabular-nums">12ms</span>
 				<span class="flex items-center gap-2 font-mono text-xs text-success">
 					<span class="size-2.5 rounded-full bg-success"></span>LIVE
 				</span>

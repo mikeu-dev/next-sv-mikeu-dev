@@ -11,12 +11,14 @@ import type Lenis from 'lenis';
 type Gsap = typeof import('gsap').gsap;
 type ScrollTriggerT = typeof import('gsap/ScrollTrigger').ScrollTrigger;
 type SplitTextT = typeof import('gsap/SplitText').SplitText;
+type ScrambleT = typeof import('gsap/ScrambleTextPlugin').ScrambleTextPlugin;
 type FlipT = typeof import('gsap/Flip').Flip;
 
 export interface Motion {
 	gsap: Gsap;
 	ScrollTrigger: ScrollTriggerT;
 	SplitText: SplitTextT;
+	ScrambleText: ScrambleT;
 }
 
 let loading: Promise<Motion> | null = null;
@@ -51,17 +53,28 @@ export function scrollToY(y: number) {
 	else window.scrollTo({ top: y, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 }
 
-/** GSAP core + ScrollTrigger + SplitText, loaded and registered once. */
+/** The loaded GSAP kit, or null while it is still loading (for code that can't wait). */
+export function motionReady(): Motion | null {
+	return ready;
+}
+
+/** GSAP core + ScrollTrigger + SplitText + ScrambleText, loaded and registered once. */
 export function loadMotion(): Promise<Motion> {
 	loading ??= Promise.all([
 		import('gsap'),
 		import('gsap/ScrollTrigger'),
-		import('gsap/SplitText')
-	]).then(([core, st, split]) => {
+		import('gsap/SplitText'),
+		import('gsap/ScrambleTextPlugin')
+	]).then(([core, st, split, scramble]) => {
 		const gsap = core.gsap;
-		gsap.registerPlugin(st.ScrollTrigger, split.SplitText);
+		gsap.registerPlugin(st.ScrollTrigger, split.SplitText, scramble.ScrambleTextPlugin);
 		gsap.defaults({ ease: 'power3.out', duration: 0.8 });
-		ready = { gsap, ScrollTrigger: st.ScrollTrigger, SplitText: split.SplitText };
+		ready = {
+			gsap,
+			ScrollTrigger: st.ScrollTrigger,
+			SplitText: split.SplitText,
+			ScrambleText: scramble.ScrambleTextPlugin
+		};
 		syncLenis();
 		return ready;
 	});

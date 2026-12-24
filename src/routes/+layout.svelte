@@ -22,8 +22,15 @@
 	import Skeleton from '@/lib/components/ui/skeleton.svelte';
 	import { ArrowUp } from '@lucide/svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { connectLenis, loadMotion, prefersReducedMotion, whenIdle } from '#lib/motion/motion.js';
+	import {
+		connectLenis,
+		loadMotion,
+		motionReady,
+		prefersReducedMotion,
+		whenIdle
+	} from '#lib/motion/motion.js';
 	import { setupPageMotion } from '#lib/motion/page-motion.js';
+	import { coverWithTiles, trackPress } from '#lib/motion/route-transition.js';
 
 	inject({
 		mode: dev ? 'development' : 'production',
@@ -48,6 +55,26 @@
 
 	onNavigate((navigation) => {
 		if (navigation.shallow) return;
+
+		// Map-tile transition (GSAP) between public pages, once GSAP is loaded.
+		const motion = motionReady();
+		const from = navigation.from?.url.pathname ?? '';
+		const to = navigation.to?.url.pathname ?? '';
+		if (
+			motion &&
+			from !== to &&
+			!from.startsWith('/admin') &&
+			!to.startsWith('/admin') &&
+			!prefersReducedMotion()
+		) {
+			return coverWithTiles(motion).then((clear) => {
+				uncover = clear;
+				// Never leave the page covered if the navigation stalls or fails.
+				uncoverTimer = setTimeout(clearTiles, 4000);
+				return clearTiles;
+			});
+		}
+
 		if (!document.startViewTransition) return;
 
 		return new Promise((resolve) => {
@@ -57,6 +84,14 @@
 			});
 		});
 	});
+
+	let uncover: (() => void) | null = null;
+	let uncoverTimer: ReturnType<typeof setTimeout> | undefined;
+	function clearTiles() {
+		clearTimeout(uncoverTimer);
+		uncover?.();
+		uncover = null;
+	}
 
 	let fallingConfetti = $state(false);
 	let confettiShown = false;
@@ -85,6 +120,7 @@
 			});
 		}
 		connectLenis(lenis);
+		const stopPress = trackPress();
 
 		window.addEventListener('scroll', handleScroll, { passive: true });
 
@@ -114,6 +150,7 @@
 
 		return () => {
 			window.removeEventListener('scroll', handleScroll);
+			stopPress();
 			connectLenis(undefined);
 			if (lenis) lenis.destroy();
 			stopMotion?.();
@@ -151,6 +188,7 @@
 	let motionRun = 0;
 	afterNavigate(({ type, shallow }) => {
 		if (shallow) return;
+		clearTiles();
 		stopMotion?.();
 		stopMotion = undefined;
 		const run = ++motionRun;
