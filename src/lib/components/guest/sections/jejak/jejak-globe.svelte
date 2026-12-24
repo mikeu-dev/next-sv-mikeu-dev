@@ -15,7 +15,15 @@
 	import { onMount } from 'svelte';
 	import type { Footprint } from '#lib/types.js';
 	import { loadCesium, type CesiumNS } from './cesium-loader.js';
-	import { LANDMARKS, LANDMARK_ICONS, JEJAK_CENTER, formatCoords } from './landmarks.js';
+	import {
+		LANDMARKS,
+		LANDMARK_ICONS,
+		JEJAK_CENTER,
+		TOUR,
+		tourPoint,
+		formatCoords,
+		type TourStop
+	} from './landmarks.js';
 
 	let {
 		footprints,
@@ -29,7 +37,8 @@
 		selectedId = null,
 		onPick,
 		onSelect,
-		onStatus
+		onStatus,
+		onTour
 	}: {
 		footprints: Footprint[];
 		token: string;
@@ -45,6 +54,8 @@
 		onPick: (lon: number, lat: number) => void;
 		onSelect: (id: string | null) => void;
 		onStatus: (status: GlobeStatus) => void;
+		/** the flythrough started (true) or ended (false) */
+		onTour?: (touring: boolean) => void;
 	} = $props();
 
 	const RANGE = 1300;
@@ -56,6 +67,10 @@
 	const NOTE_FADE = [3800, 6000] as const;
 	/** at most this many note balloons at once; the rest show as dots until you zoom in */
 	const MAX_NOTE_BALLOONS = 40;
+	/** circling speed at a flythrough stop */
+	const TOUR_DEG_PER_SEC = 4;
+	/** the flythrough plays by itself once per browser session */
+	const TOUR_SEEN_KEY = 'jejak-tour-seen';
 
 	let container: HTMLDivElement;
 	let labelEls: HTMLDivElement[] = $state([]);
@@ -76,7 +91,19 @@
 	let orbiting = false;
 	let heading = 0;
 	let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+	/** what the camera circles: the town centre (home) or a flythrough stop */
 	let target: CesiumNS;
+	let home: CesiumNS;
+	let orbitPitch = 0;
+	let orbitRange = RANGE;
+	let orbitSpeed = ORBIT_DEG_PER_SEC;
+	/** flythrough: stops with their world position, the current one, the dwell timer */
+	let tourStops: { stop: TourStop; at: CesiumNS }[] = [];
+	let touring = false;
+	let tourIndex = 0;
+	let tourTimer: ReturnType<typeof setTimeout> | undefined;
+
+	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 	const css = (name: string, fallback: string) =>
 		getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -121,16 +148,116 @@
 		return a.at;
 	}
 
+	function lock() {
+		viewer.camera.lookAt(target, new C.HeadingPitchRange(heading, orbitPitch, orbitRange));
+	}
+
+	function orbitHome() {
+		target = home;
+		orbitPitch = C.Math.toRadians(PITCH_DEG);
+		orbitRange = RANGE;
+		orbitSpeed = ORBIT_DEG_PER_SEC;
+	}
+
 	function pauseOrbit() {
 		if (!viewer) return;
+		if (touring) endTour();
 		orbiting = false;
 		clearTimeout(resumeTimer);
 		viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);
 	}
 
+	/** Stop the flythrough where it is; the slow orbit of the centre resumes later. */
+	function endTour() {
+		touring = false;
+		clearTimeout(tourTimer);
+		viewer.camera.cancelFlight();
+		activeLandmark = null;
+		orbitHome();
+		onTour?.(false);
+	}
+
+	/**
+	 * Flythrough: fly to each stop in TOUR, circle it for a moment, then go on
+	 * to the next; after the last one, return to the centre and its slow orbit.
+	 * Any input from the visitor (drag, zoom, a click on a note) ends it.
+	 */
+	export function startTour() {
+		if (!ready || !tourStops.length) return;
+		pauseOrbit();
+		if (selectedId) onSelect(null);
+		touring = true;
+		tourIndex = 0;
+		onTour?.(true);
+		tourLeg();
+	}
+
+	export function stopTour() {
+		if (!touring) return;
+		pauseOrbit();
+		scheduleResume();
+	}
+
+	function tourLeg() {
+		if (!touring) return;
+		const still = reducedMotion();
+		const item = tourStops[tourIndex];
+		if (!item) {
+			endTour();
+			viewer.camera.flyToBoundingSphere(new C.BoundingSphere(home, 60), {
+				offset: new C.HeadingPitchRange(heading, orbitPitch, RANGE),
+				duration: still ? 0 : 4,
+				easingFunction: C.EasingFunction.QUADRATIC_IN_OUT,
+				complete: () => {
+					if (touring || placing || selectedId) return;
+					lock();
+					orbiting = !still;
+				}
+			});
+			return;
+		}
+		const { stop, at } = item;
+		activeLandmark = stop.landmark ?? null;
+		const h = C.Math.toRadians(stop.heading);
+		const p = C.Math.toRadians(stop.pitch);
+		viewer.camera.flyToBoundingSphere(new C.BoundingSphere(at, 60), {
+			offset: new C.HeadingPitchRange(h, p, stop.range),
+			duration: still ? 0 : stop.fly,
+			easingFunction: C.EasingFunction.QUADRATIC_IN_OUT,
+			complete: () => {
+				if (!touring) return;
+				target = at;
+				heading = h;
+				orbitPitch = p;
+				orbitRange = stop.range;
+				orbitSpeed = TOUR_DEG_PER_SEC;
+				lock();
+				orbiting = !still;
+				tourTimer = setTimeout(() => {
+					if (!touring) return;
+					orbiting = false;
+					viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);
+					tourIndex++;
+					tourLeg();
+				}, stop.dwell);
+			}
+		});
+	}
+
+	/** True the first time this is asked in a browser session (then remembered). */
+	function firstVisitThisSession() {
+		try {
+			if (sessionStorage.getItem(TOUR_SEEN_KEY)) return false;
+			sessionStorage.setItem(TOUR_SEEN_KEY, '1');
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	function scheduleResume() {
 		clearTimeout(resumeTimer);
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		if (reducedMotion()) return;
 		resumeTimer = setTimeout(() => {
 			if (placing || selectedId || activeLandmark) return;
 			heading = viewer.camera.heading;
@@ -257,10 +384,9 @@
 	});
 
 	function selectLandmark(i: number) {
-		const lm = LANDMARKS[i];
-		activeLandmark = lm.id;
 		const c = C.Cartographic.fromCartesian(anchors[i]);
-		flyTo(C.Math.toDegrees(c.longitude), C.Math.toDegrees(c.latitude));
+		flyTo(C.Math.toDegrees(c.longitude), C.Math.toDegrees(c.latitude)); // ends a flythrough
+		activeLandmark = LANDMARKS[i].id;
 	}
 
 	onMount(() => {
@@ -329,23 +455,13 @@
 			scene.postProcessStages.fxaa.enabled = true;
 
 			const primary = C.Color.fromCssColorString(css('--primary', '#2b4c80'));
-			const route = C.Color.fromCssColorString(css('--route', '#e0662b'));
 			let buildings = false;
 			if (hasIon) {
 				try {
-					const name = "${feature['name']}";
 					scene.primitives.add(
 						await C.createOsmBuildingsAsync({
 							style: new C.Cesium3DTileStyle({
-								color: {
-									conditions: [
-										[
-											`${name} !== undefined && regExp('Masjid Agung|Stasiun', 'i').test(${name})`,
-											`color('${css('--route', '#e0662b')}')`
-										],
-										['true', `color('${css('--map-building', '#e4ddd0')}')`]
-									]
-								}
+								color: `color('${css('--map-building', '#e4ddd0')}')`
 							})
 						})
 					);
@@ -356,68 +472,49 @@
 			}
 			if (destroyed) return;
 
-			// Highlighted places: drawn on the ground in the site's editing style
+			// Highlighted places: a dashed ring on the ground in the site's editing style
 			const TERRAIN = C.ClassificationType.TERRAIN;
-			const water = C.Color.fromCssColorString(css('--map-water', '#b7d0dc'));
 			const centres: [number, number][] = LANDMARKS.map((lm) => {
-				if (lm.kind === 'point' && lm.point && lm.radius) {
-					const [lon, lat] = lm.point;
-					const dLat = lm.radius / 111320;
-					const dLon = lm.radius / (111320 * Math.cos(C.Math.toRadians(lat)));
-					const circle: number[] = [];
-					for (let k = 0; k <= 72; k++) {
-						const a = (k / 72) * Math.PI * 2;
-						circle.push(lon + Math.cos(a) * dLon, lat + Math.sin(a) * dLat);
+				const [lon, lat] = lm.point;
+				const dLat = lm.radius / 111320;
+				const dLon = lm.radius / (111320 * Math.cos(C.Math.toRadians(lat)));
+				const circle: number[] = [];
+				for (let k = 0; k <= 72; k++) {
+					const a = (k / 72) * Math.PI * 2;
+					circle.push(lon + Math.cos(a) * dLon, lat + Math.sin(a) * dLat);
+				}
+				viewer.entities.add({
+					position: C.Cartesian3.fromDegrees(lon, lat),
+					ellipse: {
+						semiMajorAxis: lm.radius,
+						semiMinorAxis: lm.radius,
+						material: primary.withAlpha(0.1),
+						classificationType: TERRAIN
 					}
-					viewer.entities.add({
-						position: C.Cartesian3.fromDegrees(lon, lat),
-						ellipse: {
-							semiMajorAxis: lm.radius,
-							semiMinorAxis: lm.radius,
-							material: primary.withAlpha(0.1),
-							classificationType: TERRAIN
-						}
-					});
-					viewer.entities.add({
-						polyline: {
-							positions: C.Cartesian3.fromDegreesArray(circle),
-							width: 2.5,
-							clampToGround: true,
-							material: new C.PolylineDashMaterialProperty({ color: primary, dashLength: 14 })
-						}
-					});
-					return [lon, lat];
-				}
-				const degs = (lm.ring ?? '').trim().split(/\s+/).map(Number);
-				const positions = C.Cartesian3.fromDegreesArray(degs);
-				const c = C.Cartographic.fromCartesian(C.BoundingSphere.fromPoints(positions).center);
-				if (lm.kind === 'water') {
-					viewer.entities.add({
-						polygon: { hierarchy: positions, material: water, classificationType: TERRAIN }
-					});
-				} else {
-					viewer.entities.add({
-						polygon: {
-							hierarchy: positions,
-							material: route.withAlpha(0.25),
-							classificationType: TERRAIN
-						}
-					});
-					viewer.entities.add({
-						polyline: { positions, width: 3, clampToGround: true, material: primary }
-					});
-				}
-				return [C.Math.toDegrees(c.longitude), C.Math.toDegrees(c.latitude)];
+				});
+				viewer.entities.add({
+					polyline: {
+						positions: C.Cartesian3.fromDegreesArray(circle),
+						width: 2.5,
+						clampToGround: true,
+						material: new C.PolylineDashMaterialProperty({ color: primary, dashLength: 14 })
+					}
+				});
+				return [lon, lat];
 			});
 
 			landmarkCentres = centres;
-			let heights: number[] = centres.map(() => 0);
+			const tourPoints = TOUR.map(tourPoint);
+			const sampleAt: [number, number][] = [
+				...centres,
+				...tourPoints,
+				[JEJAK_CENTER.lon, JEJAK_CENTER.lat]
+			];
+			let heights: number[] = sampleAt.map(() => 0);
 			if (hasIon) {
 				const sampled = await C.sampleTerrainMostDetailed(
 					scene.terrainProvider,
-					[...centres, [JEJAK_CENTER.lon, JEJAK_CENTER.lat]].map(([lon, lat]) =>
-						C.Cartographic.fromDegrees(lon, lat)
-					)
+					sampleAt.map(([lon, lat]) => C.Cartographic.fromDegrees(lon, lat))
 				).catch(() => null);
 				if (sampled) {
 					heights = sampled.map((s: CesiumNS) => s.height ?? 0);
@@ -427,6 +524,13 @@
 			anchors = centres.map(([lon, lat], i) =>
 				C.Cartesian3.fromDegrees(lon, lat, (heights[i] ?? 0) + 2)
 			);
+			tourStops = TOUR.map((stop, i) => {
+				const [lon, lat] = tourPoints[i];
+				return {
+					stop,
+					at: C.Cartesian3.fromDegrees(lon, lat, heights[centres.length + i] ?? groundOffset)
+				};
+			});
 
 			// Visitor notes: a dot per note; the text is shown in balloons (below)
 			notes = new C.CustomDataSource('jejak');
@@ -546,13 +650,12 @@
 				}
 			}
 
-			// Slow orbit around the town centre until the visitor takes over
-			target = C.Cartesian3.fromDegrees(JEJAK_CENTER.lon, JEJAK_CENTER.lat, groundOffset);
-			const pitch = C.Math.toRadians(PITCH_DEG);
+			// Slow orbit around the centre until the visitor takes over
+			home = C.Cartesian3.fromDegrees(JEJAK_CENTER.lon, JEJAK_CENTER.lat, groundOffset);
+			orbitHome();
+			const pitch = orbitPitch;
 			heading = C.Math.toRadians(20);
-			const lock = () =>
-				viewer.camera.lookAt(target, new C.HeadingPitchRange(heading, pitch, RANGE));
-			const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+			const still = reducedMotion();
 			if (still) {
 				lock();
 			} else {
@@ -571,9 +674,10 @@
 					duration: 2.8,
 					easingFunction: C.EasingFunction.CUBIC_IN_OUT,
 					complete: () => {
-						if (destroyed || placing || selectedId) return;
+						if (destroyed || placing || selectedId || touring) return;
 						lock();
-						orbiting = true;
+						if (firstVisitThisSession()) startTour();
+						else orbiting = true;
 					}
 					// cancelled by the visitor's own input: their pointer handler
 					// pauses the orbit and schedules its resume
@@ -586,7 +690,7 @@
 				const dt = Math.min((t - last) / 1000, 0.1);
 				last = t;
 				if (!orbiting || document.hidden) return;
-				heading += C.Math.toRadians(ORBIT_DEG_PER_SEC) * dt;
+				heading += C.Math.toRadians(orbitSpeed) * dt;
 				lock();
 			});
 
@@ -623,7 +727,9 @@
 
 		return () => {
 			destroyed = true;
+			touring = false;
 			clearTimeout(resumeTimer);
+			clearTimeout(tourTimer);
 			handler?.destroy();
 			if (viewer && !viewer.isDestroyed()) viewer.destroy();
 		};

@@ -1,7 +1,7 @@
 /** Shared settings for the Jejak (map guestbook) page — used by client and server. */
 
-/** Area visitors may place a note in: Purwakarta Regency and its edges. */
-export const JEJAK_BOUNDS = { west: 107.2, east: 107.7, south: -6.85, north: -6.35 } as const;
+/** Area visitors may place a note in: Setiabudi (South Jakarta) and its edges. */
+export const JEJAK_BOUNDS = { west: 106.808, east: 106.852, south: -6.242, north: -6.2 } as const;
 
 export const JEJAK_MESSAGE_MAX = 280;
 

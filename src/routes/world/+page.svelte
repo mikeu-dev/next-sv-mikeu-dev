@@ -28,6 +28,7 @@
 	let placing = $state(false);
 	let draft = $state<{ lon: number; lat: number } | null>(null);
 	let selectedId = $state<string | null>(null);
+	let touring = $state(false);
 	let globe = $state<ReturnType<typeof JejakGlobe>>();
 	let selected = $derived(footprints.find((f) => f.id === selectedId) ?? null);
 
@@ -166,6 +167,7 @@
 				{onPick}
 				onSelect={(id) => (selectedId = id)}
 				onStatus={(s) => (status = s)}
+				onTour={(t) => (touring = t)}
 			/>
 		{/if}
 
@@ -283,14 +285,25 @@
 						>
 					</div>
 				{:else}
-					<button
-						type="button"
-						onclick={startPlacing}
-						disabled={!mapUsable}
-						class="btn-pill-solid min-h-12 self-start px-6 text-[15px] disabled:opacity-50"
-					>
-						{m.jejak_leave()}
-					</button>
+					<div class="flex flex-wrap gap-2">
+						<button
+							type="button"
+							onclick={startPlacing}
+							disabled={!mapUsable}
+							class="btn-pill-solid min-h-12 px-6 text-[15px] disabled:opacity-50"
+						>
+							{m.jejak_leave()}
+						</button>
+						<button
+							type="button"
+							onclick={() => (touring ? globe?.stopTour() : globe?.startTour())}
+							disabled={!mapUsable}
+							aria-pressed={touring}
+							class="btn-pill-line min-h-12 px-5 text-[15px] disabled:opacity-50"
+						>
+							{touring ? m.jejak_tour_stop() : m.jejak_tour_start()}
+						</button>
+					</div>
 				{/if}
 
 				{#if feedback}
