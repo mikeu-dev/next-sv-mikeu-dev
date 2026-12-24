@@ -64,7 +64,7 @@
 
 	/** resting view: close in, so only the streets around the centre are drawn */
 	const RANGE = 800;
-	const PITCH_DEG = -30;
+	const PITCH_DEG = -22; // low enough to see the towers stand up
 	const ORBIT_DEG_PER_SEC = 1.5;
 	const RESUME_AFTER_MS = 6000;
 	const LABEL_FADE = [2600, 4200] as const;
@@ -112,6 +112,8 @@
 	let photoreal = false;
 	/** the 3D city tileset (photo tiles or OSM buildings) */
 	let cityTiles: CesiumNS = null;
+	/** OSM towers drawn over the flat photo tiles (they're not the street) */
+	let towers: CesiumNS = null;
 	/**
 	 * Flythrough: the glide path sampled into points with their distance along
 	 * the path and the highlighted place near each, built once the 3D city is
@@ -437,7 +439,9 @@
 				.map(([lon, lat]) => C.Cartographic.fromDegrees(lon, lat));
 			const timeout = new Promise<null>((r) => setTimeout(() => r(null), 8000));
 			const sampled = await Promise.race([
-				scene.sampleHeightMostDetailed(probes, [], street ? 14 : 30).catch(() => null),
+				scene
+					.sampleHeightMostDetailed(probes, towers ? [towers] : [], street ? 14 : 30)
+					.catch(() => null),
 				timeout
 			]);
 			if (sampled) tops = (sampled as CesiumNS[]).map((c) => c?.height);
@@ -829,6 +833,28 @@
 					city.initialTilesLoaded.addEventListener(rebuildShaders);
 					setTimeout(rebuildShaders, 4000);
 					photoreal = true;
+					// Google's photo tiles of Jakarta are flat (no tower is more than
+					// about 15 m above the street), so the towers come from OpenStreetMap
+					// footprints with their real heights, drawn as night blocks on top.
+					try {
+						towers = await C.createOsmBuildingsAsync({
+							style: new C.Cesium3DTileStyle({
+								// the photo already shows the low houses
+								show: "${feature['cesium#estimatedHeight']} > 12",
+								color: {
+									conditions: [
+										["${feature['cesium#estimatedHeight']} > 120", "color('#61759f')"],
+										["${feature['cesium#estimatedHeight']} > 60", "color('#4f6189')"],
+										["${feature['cesium#estimatedHeight']} > 25", "color('#414f72')"],
+										['true', "color('#36415e')"]
+									]
+								}
+							})
+						});
+						scene.primitives.add(towers);
+					} catch (error) {
+						console.warn('Jejak: OSM towers unavailable', error);
+					}
 				} catch (error) {
 					console.warn('Jejak: photorealistic tiles unavailable, using OSM buildings', error);
 					city = null;
