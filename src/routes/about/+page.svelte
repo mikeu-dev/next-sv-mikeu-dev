@@ -282,21 +282,27 @@
 				<span class="text-base leading-normal text-ink-soft">{m.gis_fun_detail_desc()}</span>
 			</div>
 			<div class="map-card map-reveal shard flex flex-col gap-3 p-6">
-				<span data-scramble class="font-mono text-xs text-muted-foreground">{m.gis_fun_caffeine()}</span>
+				<span data-scramble class="font-mono text-xs text-muted-foreground"
+					>{m.gis_fun_caffeine()}</span
+				>
 				<span data-count class="text-[34px] font-black tabular-nums">95%</span>
 				<span class="h-2.5 overflow-hidden rounded-full bg-well">
 					<span data-bar class="block h-full w-[95%] rounded-full bg-route"></span>
 				</span>
 			</div>
 			<div class="map-card map-reveal shard flex flex-col gap-3 p-6">
-				<span data-scramble class="font-mono text-xs text-muted-foreground">{m.gis_fun_ping()}</span>
+				<span data-scramble class="font-mono text-xs text-muted-foreground"
+					>{m.gis_fun_ping()}</span
+				>
 				<span data-count class="text-[34px] font-black tabular-nums">12ms</span>
 				<span class="flex items-center gap-2 font-mono text-xs text-success">
 					<span class="size-2.5 rounded-full bg-success"></span>LIVE
 				</span>
 			</div>
 			<div class="map-card map-reveal shard flex flex-col gap-3 p-6">
-				<span data-scramble class="font-mono text-xs text-muted-foreground">{m.gis_fun_music()}</span>
+				<span data-scramble class="font-mono text-xs text-muted-foreground"
+					>{m.gis_fun_music()}</span
+				>
 				<span class="text-[34px] font-black">24/7</span>
 				<span aria-hidden="true" class="flex h-6 items-end gap-1">
 					{#each [0, 1, 2, 3, 4] as i (i)}
