@@ -16,6 +16,7 @@
 	import type { Footprint } from '#lib/types.js';
 	import { loadCesium, type CesiumNS } from './cesium-loader.js';
 	import { createEcosystem, type Ecosystem } from './ecosystem.js';
+	import { metres as roadMetres, pathAlongRoads, resample } from './road-path.js';
 	import type { JejakRoad } from '#lib/types.js';
 	import {
 		LANDMARKS,
@@ -76,7 +77,6 @@
 	const LOOK_AHEAD = 150;
 	const LOOK_DROP = 14;
 	/** road kinds the flythrough follows */
-	const MAIN_ROADS = new Set(['motorway', 'trunk', 'primary', 'secondary']);
 	/** strongest radial "speed" blur, as a share of the distance to the frame's centre */
 	const MAX_SPEED_BLUR = 0.02;
 	/** night look: the map's own colours */
@@ -345,38 +345,9 @@
 		if (activeLandmark !== route.near[i]) activeLandmark = route.near[i];
 	}
 
-	/** Nearest point (lon, lat in degrees) on the given roads within `max` metres, or null. */
-	function snapToRoads(lon: number, lat: number, roads: JejakRoad[], max = 140) {
-		const kx = 111320 * Math.cos((lat * Math.PI) / 180);
-		const ky = 111320;
-		let best: [number, number] | null = null;
-		let bestD = max;
-		for (const road of roads) {
-			const g = road.g;
-			for (let i = 1; i < g.length; i++) {
-				const ax = (g[i - 1][0] - lon) * kx;
-				const ay = (g[i - 1][1] - lat) * ky;
-				const bx = (g[i][0] - lon) * kx;
-				const by = (g[i][1] - lat) * ky;
-				const dx = bx - ax;
-				const dy = by - ay;
-				const len2 = dx * dx + dy * dy || 1;
-				const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
-				const px = ax + dx * t;
-				const py = ay + dy * t;
-				const d = Math.hypot(px, py);
-				if (d < bestD) {
-					bestD = d;
-					best = [lon + px / kx, lat + py / ky];
-				}
-			}
-		}
-		return best;
-	}
-
 	/**
 	 * Samples the route into a smooth glide path. With the streets loaded, the
-	 * path is snapped onto the main roads and flown at TOUR_STREET_ALTITUDE,
+	 * path follows the main roads themselves (shortest way between waypoints) at TOUR_STREET_ALTITUDE,
 	 * rising TOUR_CLEARANCE over anything taller under it (a flyover, a roof
 	 * where the snap missed). Without them: over the rooftops, or at
 	 * TOUR_FALLBACK_ALTITUDE where roofs can't be read either.
@@ -389,44 +360,65 @@
 		roads: JejakRoad[]
 	): Promise<number | null> {
 		const n = ROUTE.length;
-		const spline = new C.CatmullRomSpline({
-			times: ROUTE.map((_, i) => i / (n - 1)),
-			points: ROUTE.map((r) => C.Cartesian3.fromDegrees(r.point[0], r.point[1], 0))
-		});
-		const main = roads.filter((r) => MAIN_ROADS.has(r.k) && !r.link);
 		const S = 360;
 		let lonlat: [number, number][] = [];
 		const groundAt: number[] = [];
-		let snapped = 0;
-		for (let k = 0; k <= S; k++) {
-			const t = k / S;
-			const c = C.Cartographic.fromCartesian(spline.evaluate(t));
-			const lon = C.Math.toDegrees(c.longitude);
-			const lat = C.Math.toDegrees(c.latitude);
-			const on = main.length ? snapToRoads(lon, lat, main) : null;
-			if (on) snapped++;
-			lonlat.push(on ?? [lon, lat]);
-			const f = t * (n - 1);
-			const i = Math.min(n - 2, Math.floor(f));
-			groundAt.push((ground[i] ?? 0) + ((ground[i + 1] ?? 0) - (ground[i] ?? 0)) * (f - i));
-		}
-		const street = snapped > S * 0.6;
-		if (street) {
-			// Smooth the snapped line so the camera doesn't hop between carriageways
+		const groundFor = (f: number) => {
+			const i = Math.min(n - 2, Math.max(0, Math.floor(f)));
+			return (ground[i] ?? 0) + ((ground[i + 1] ?? 0) - (ground[i] ?? 0)) * (f - i);
+		};
+		// Follow the streets themselves from waypoint to waypoint
+		const onRoads = roads.length
+			? pathAlongRoads(
+					ROUTE.map((r) => r.point),
+					roads
+				)
+			: null;
+		let street = false;
+		if (onRoads) {
+			street = true;
+			lonlat = resample(onRoads.path, S + 1);
+			// waypoint i sits at this fraction of the way along the path
+			const lens = [0];
+			for (let i = 1; i < onRoads.path.length; i++)
+				lens.push(lens[i - 1] + roadMetres(onRoads.path[i - 1], onRoads.path[i]));
+			const total = lens[lens.length - 1] || 1;
+			const marks = onRoads.at.map((i) => lens[i] / total);
+			for (let k = 0; k <= S; k++) {
+				const t = k / S;
+				let i = 0;
+				while (i < n - 2 && marks[i + 1] < t) i++;
+				const span = marks[i + 1] - marks[i] || 1;
+				groundAt.push(groundFor(i + Math.max(0, Math.min(1, (t - marks[i]) / span))));
+			}
+			// soften the corners between road nodes, staying on the carriageway
 			for (let pass = 0; pass < 2; pass++) {
 				lonlat = lonlat.map((p, k) => {
+					if (k === 0 || k === S) return p;
 					let x = 0;
 					let y = 0;
 					let cnt = 0;
-					for (let w = k - 3; w <= k + 3; w++) {
+					for (let w = k - 2; w <= k + 2; w++) {
 						const q = lonlat[w];
 						if (!q) continue;
 						x += q[0];
 						y += q[1];
 						cnt++;
 					}
-					return k === 0 || k === S ? p : ([x / cnt, y / cnt] as [number, number]);
+					return [x / cnt, y / cnt] as [number, number];
 				});
+			}
+		} else {
+			// no street data: a smooth curve through the waypoints
+			const spline = new C.CatmullRomSpline({
+				times: ROUTE.map((_, i) => i / (n - 1)),
+				points: ROUTE.map((r) => C.Cartesian3.fromDegrees(r.point[0], r.point[1], 0))
+			});
+			for (let k = 0; k <= S; k++) {
+				const t = k / S;
+				const c = C.Cartographic.fromCartesian(spline.evaluate(t));
+				lonlat.push([C.Math.toDegrees(c.longitude), C.Math.toDegrees(c.latitude)]);
+				groundAt.push(groundFor(t * (n - 1)));
 			}
 		}
 
