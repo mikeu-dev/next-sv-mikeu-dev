@@ -6,6 +6,8 @@
 	import scene from './hero-scene.json';
 	import { onMount } from 'svelte';
 	import { H, heroLayout, introPills } from './hero-shapes.js';
+	import { loadMotion, motionReady } from '#lib/motion/motion.js';
+	import { playHeroIntro } from '#lib/motion/hero-intro.js';
 
 	const email = PUBLIC_CONTACT_EMAIL || 'rikiruswandi28@gmail.com';
 
@@ -93,7 +95,9 @@
 	// a first desktop visit (skipped for reduced motion, bots and repeat visits
 	// in the same session). While it is set, CSS draws the shards as three
 	// loading pills, hides the hero's content and zooms the camera out; removing
-	// it morphs pills → shards and staggers the content in.
+	// it morphs pills → shards and staggers the content in. Once GSAP is loaded
+	// (fetched as the intro starts) the reveal plays as one GSAP timeline
+	// (src/lib/motion/hero-intro.ts); the CSS delays remain the fallback.
 	const INTRO_MIN_MS = 2400;
 	const INTRO_MAX_MS = 6000;
 	const MAP_IMAGES = [
@@ -113,10 +117,13 @@
 		return `${z}/${Math.floor(52326 / shift)}/${Math.floor(33966 / shift)}`;
 	});
 	let finishIntro = () => {};
+	let heroEl: HTMLElement | undefined = $state();
 
 	onMount(() => {
 		const root = document.documentElement;
 		if (!root.classList.contains('intro')) return;
+		// Fetch GSAP now so the reveal can be choreographed when loading ends.
+		loadMotion().catch(() => {});
 
 		let loaded = 0;
 		for (const src of MAP_IMAGES) {
@@ -128,6 +135,7 @@
 		const start = performance.now();
 		let raf = 0;
 		let done = false;
+		let stopReveal: (() => void) | undefined;
 		const timers: ReturnType<typeof setTimeout>[] = [];
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') end();
@@ -144,8 +152,15 @@
 			} catch {
 				/* storage may be unavailable */
 			}
-			// 1) fade the pills' text, 2) morph pills → shards while the hero's
-			// content staggers in, 3) drop the stagger delays once it has played.
+			const motion = motionReady();
+			if (motion && heroEl) {
+				stopReveal = playHeroIntro(motion, heroEl, () =>
+					window.dispatchEvent(new Event('mikeu:intro-done'))
+				);
+				return;
+			}
+			// No GSAP yet: 1) fade the pills' text, 2) morph pills → shards while
+			// the hero's content staggers in, 3) drop the stagger delays after.
 			root.classList.add('intro-out');
 			timers.push(
 				setTimeout(() => {
@@ -176,9 +191,10 @@
 		return () => {
 			cancelAnimationFrame(raf);
 			timers.forEach(clearTimeout);
+			stopReveal?.();
 			window.removeEventListener('keydown', onKey);
 			if (!done) window.dispatchEvent(new Event('mikeu:intro-done'));
-			root.classList.remove('intro', 'intro-out', 'intro-done');
+			root.classList.remove('intro', 'intro-out', 'intro-done', 'intro-gsap');
 		};
 	});
 
@@ -222,6 +238,7 @@
 <section
 	aria-label={m.gis_hero_label()}
 	data-hero
+	bind:this={heroEl}
 	onpointermove={onMove}
 	bind:clientWidth={width}
 	class="relative hidden h-[900px] overflow-hidden bg-background lg:block"
@@ -887,7 +904,9 @@
 		clip-path: var(--pill);
 	}
 	:global(html.intro-done) .morph,
-	:global(html.intro-done) .clip {
+	:global(html.intro-done) .clip,
+	:global(html.intro-gsap) .morph,
+	:global(html.intro-gsap) .clip {
 		transition-duration: 0.9s;
 		transition-delay: calc(var(--i) * 70ms);
 	}

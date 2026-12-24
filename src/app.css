@@ -738,7 +738,8 @@
 /* ---- Home intro (see hero.svelte + app.html) --------------------------------
    html.intro       loading pills over a zooming map; hero content hidden
    html.intro-out   pills' text fades
-   html.intro-done  pills have morphed; hero content staggers in (--in delay) */
+   html.intro-done  pills have morphed; hero content staggers in (--in delay)
+   html.intro-gsap  same reveal, played by one GSAP timeline when GSAP is loaded */
 .intro-only {
 	display: none;
 }
@@ -758,6 +759,11 @@ html.intro-done .intro-hide {
 	transition:
 		opacity 0.55s cubic-bezier(0.4, 0, 0.2, 1) var(--in, 0.3s),
 		filter 0.55s cubic-bezier(0.4, 0, 0.2, 1) var(--in, 0.3s) !important;
+}
+/* html.intro-gsap: the GSAP reveal (src/lib/motion/hero-intro.ts) owns these
+   elements' opacity and transform until it hands back, so CSS stays out. */
+html.intro-gsap .intro-hide {
+	transition: none !important;
 }
 html.intro .intro-cam {
 	transform: scale(var(--cam, 0.62));
