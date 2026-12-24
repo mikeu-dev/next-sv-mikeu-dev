@@ -1,9 +1,14 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { SkillsService } from '#lib/server/services/skills.service.js';
+import { isOwner } from '#lib/server/utils/project-visibility.js';
 
 const skillsService = new SkillsService();
 
-export const PUT: RequestHandler = async ({ params, request }) => {
+export const PUT: RequestHandler = async ({ params, request, locals }) => {
+	if (!isOwner(locals)) {
+		return Response.json({ error: 'Unauthorized' }, { status: 401 });
+	}
+
 	const { lang } = params;
 
 	if (lang !== 'en' && lang !== 'id') {
