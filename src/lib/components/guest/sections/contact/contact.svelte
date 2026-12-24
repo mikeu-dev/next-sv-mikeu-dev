@@ -10,7 +10,7 @@
 	const EMAIL = 'rikiruswandi28@gmail.com';
 	const LINKS = [
 		{ href: 'https://github.com/mikeu-dev', label: 'GitHub' },
-		{ href: 'https://www.linkedin.com/in/rikiruswandi/', label: 'LinkedIn' },
+		{ href: 'https://www.linkedin.com/in/riki-ruswandi/', label: 'LinkedIn' },
 		{ href: 'https://www.instagram.com/reekey.rushonethe/', label: 'Instagram' }
 	];
 </script>
