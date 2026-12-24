@@ -125,7 +125,10 @@
 			</div>
 		</article>
 
-		<aside aria-label={m.gis_toc()} class="map-reveal shard sticky top-6 flex flex-[1_1_280px] flex-col">
+		<aside
+			aria-label={m.gis_toc()}
+			class="map-reveal shard sticky top-6 flex flex-[1_1_280px] flex-col"
+		>
 			<span
 				class="tab tab-r flex h-11 items-center self-start px-5 font-mono text-xs font-semibold text-ink-soft"
 				>{m.gis_toc()}</span
