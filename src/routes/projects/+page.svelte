@@ -9,6 +9,8 @@
 	import { optimizeImage } from '#lib/utils/image.util.js';
 	import { toMapProjects } from '#lib/components/guest/map/project-geo.js';
 	import plotsScene from '#lib/assets/scenes/projects-plots.svg?raw';
+	import { onMount } from 'svelte';
+	import { loadFlip, prefersReducedMotion } from '#lib/motion/motion.js';
 
 	let { data }: { data: PageData } = $props();
 	const locale = getLocale();
@@ -43,6 +45,59 @@
 			: [...out].sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
 	});
 	let selected = $derived(list.find((p) => p.project.id === selectedId) ?? list[0]);
+
+	// Filtering, sorting and searching glide the cards to their new places (GSAP
+	// Flip) instead of letting the grid jump. Loaded lazily, skipped for reduced motion.
+	type FlipKit = Awaited<ReturnType<typeof loadFlip>>;
+	let flipKit: FlipKit | null = null;
+	let grid = $state<HTMLElement>();
+	let flipState: ReturnType<FlipKit['Flip']['getState']> | null = null;
+	let flipTween: ReturnType<FlipKit['Flip']['from']> | null = null;
+
+	onMount(() => {
+		if (prefersReducedMotion()) return;
+		loadFlip()
+			.then((kit) => (flipKit = kit))
+			.catch(() => {});
+		return () => flipTween?.kill();
+	});
+
+	// Before the grid re-renders: remember where every card is.
+	// (Reading `list` makes this run ahead of every change to the cards.)
+	$effect.pre(() => {
+		if (list && flipKit && grid && !prefersReducedMotion())
+			flipState = flipKit.Flip.getState(grid.children);
+	});
+
+	// After it re-renders: animate from the remembered places to the new ones.
+	$effect(() => {
+		const state = list && flipState;
+		flipState = null;
+		if (!state || !flipKit || !grid) return;
+		const { gsap, Flip, ScrollTrigger } = flipKit;
+		const el = grid;
+		const cards = Array.from(el.children);
+		flipTween?.kill();
+		el.classList.add('is-flipping');
+		flipTween = Flip.from(state, {
+			targets: cards,
+			duration: 0.55,
+			ease: 'power3.inOut',
+			stagger: 0.02,
+			onEnter: (entering) =>
+				gsap.fromTo(
+					entering,
+					{ opacity: 0, scale: 0.94 },
+					{ opacity: 1, scale: 1, duration: 0.45, delay: 0.15, ease: 'power2.out' }
+				),
+			onComplete: () => {
+				el.classList.remove('is-flipping');
+				gsap.set(cards, { clearProps: 'transform' });
+				// Cards moved: let the scroll reveals measure them again.
+				ScrollTrigger.refresh();
+			}
+		});
+	});
 
 	function reset() {
 		q = '';
@@ -191,11 +246,16 @@
 		</div>
 	{:else if view === 'grid'}
 		<div
+			bind:this={grid}
 			class="grid grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] items-start gap-x-2.5 gap-y-5"
 		>
 			{#each list as p, i (p.project.id)}
 				{@const right = i % 2 === 1}
-				<a href={p.href} class="shard lift flex min-w-0 flex-col text-foreground no-underline">
+				<a
+					href={p.href}
+					data-flip-id={p.project.id}
+					class="map-reveal shard lift flex min-w-0 flex-col text-foreground no-underline"
+				>
 					<span
 						class="tab flex h-11 max-w-[calc(100%-30px)] items-center gap-2 px-5 font-mono text-xs font-semibold text-primary {right
 							? 'tab-l self-end'

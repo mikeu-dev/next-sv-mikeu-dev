@@ -114,7 +114,7 @@
 
 	<div class="flex flex-wrap items-start gap-2.5">
 		<article
-			class="shard max-w-[880px] min-w-0 flex-[999_1_560px] rounded-[30px] bg-card p-[clamp(22px,3.4vw,48px)]"
+			class="map-reveal shard max-w-[880px] min-w-0 flex-[999_1_560px] rounded-[30px] bg-card p-[clamp(22px,3.4vw,48px)]"
 		>
 			<MarkdownRenderer content={data.content} isRendered={true} />
 			<div
@@ -125,7 +125,7 @@
 			</div>
 		</article>
 
-		<aside aria-label={m.gis_toc()} class="shard sticky top-6 flex flex-[1_1_280px] flex-col">
+		<aside aria-label={m.gis_toc()} class="map-reveal shard sticky top-6 flex flex-[1_1_280px] flex-col">
 			<span
 				class="tab tab-r flex h-11 items-center self-start px-5 font-mono text-xs font-semibold text-ink-soft"
 				>{m.gis_toc()}</span

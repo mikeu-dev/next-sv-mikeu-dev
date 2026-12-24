@@ -25,10 +25,11 @@
 	} = $props();
 </script>
 
-<header class="relative overflow-hidden bg-well pt-[88px] pb-10 sm:pt-24">
+<header data-ph class="relative overflow-hidden bg-well pt-[88px] pb-10 sm:pt-24">
 	{#if scene}
 		<div
 			aria-hidden="true"
+			data-ph-scene
 			class="map-art absolute inset-0 overflow-hidden bg-[#dcdad4] [&_svg]:block [&_svg]:h-full [&_svg]:w-full"
 		>
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -- static SVG bundled with the app -->
@@ -36,14 +37,14 @@
 		</div>
 	{/if}
 	<div class="relative mx-[clamp(16px,4vw,56px)] mt-6 flex flex-wrap items-stretch gap-5 sm:mt-10">
-		<div class="shard flex max-w-[760px] min-w-0 flex-[1_1_520px] flex-col">
+		<div data-ph-in class="shard flex max-w-[760px] min-w-0 flex-[1_1_520px] flex-col">
 			<p class="tab tab-r eyebrow flex h-[50px] items-center self-start px-[22px] text-sm">
 				{eyebrow}
 			</p>
 			<div
 				class="flex flex-1 flex-col gap-4 rounded-[0_34px_34px_34px] bg-card p-[clamp(24px,3vw,40px)]"
 			>
-				<h1 class="display m-0 text-[clamp(44px,6vw,84px)] text-foreground">
+				<h1 data-split class="display m-0 text-[clamp(44px,6vw,84px)] text-foreground">
 					{title}
 				</h1>
 				{#if lead}

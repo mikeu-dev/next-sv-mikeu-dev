@@ -89,11 +89,11 @@
 			</div>
 		</div>
 		<div class="grid grid-cols-2 gap-2.5">
-			<div class="shard flex flex-col gap-1.5 rounded-[30px_12px_30px_12px] bg-card p-5">
+			<div class="map-reveal shard flex flex-col gap-1.5 rounded-[30px_12px_30px_12px] bg-card p-5">
 				<span class="font-mono text-xs text-muted-foreground">{m.gis_base_label()}</span>
 				<span class="text-xl font-black">{m.gis_base_country()}</span>
 			</div>
-			<div class="shard flex flex-col gap-1.5 rounded-[12px_30px_12px_30px] bg-card p-5">
+			<div class="map-reveal shard flex flex-col gap-1.5 rounded-[12px_30px_12px_30px] bg-card p-5">
 				<span class="font-mono text-xs text-muted-foreground">{m.gis_reply_label()}</span>
 				<span class="text-xl font-black">{m.gis_reply_value()}</span>
 			</div>
@@ -101,7 +101,7 @@
 		<div
 			role="img"
 			aria-label={m.gis_location_label()}
-			class="shard relative aspect-[4/3] overflow-hidden rounded-[30px] border-[10px] border-card bg-secondary"
+			class="map-reveal shard relative aspect-[4/3] overflow-hidden rounded-[30px] border-[10px] border-card bg-secondary"
 		>
 			<img
 				src="/images/map/flat-basemap.svg"
@@ -162,7 +162,7 @@
 		{/await}
 	</div>
 
-	<div class="shard flex min-w-0 flex-[999_1_560px] flex-col">
+	<div class="map-reveal shard flex min-w-0 flex-[999_1_560px] flex-col">
 		<span
 			class="tab tab-l flex h-11 items-center gap-2 self-end px-5 font-mono text-[13px] font-semibold text-primary"
 		>

@@ -22,6 +22,8 @@
 	import Skeleton from '@/lib/components/ui/skeleton.svelte';
 	import { ArrowUp } from '@lucide/svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { connectLenis, loadMotion, prefersReducedMotion, whenIdle } from '#lib/motion/motion.js';
+	import { setupPageMotion } from '#lib/motion/page-motion.js';
 
 	inject({
 		mode: dev ? 'development' : 'production',
@@ -82,6 +84,7 @@
 				autoRaf: true
 			});
 		}
+		connectLenis(lenis);
 
 		window.addEventListener('scroll', handleScroll, { passive: true });
 
@@ -111,7 +114,9 @@
 
 		return () => {
 			window.removeEventListener('scroll', handleScroll);
+			connectLenis(undefined);
 			if (lenis) lenis.destroy();
+			stopMotion?.();
 		};
 	});
 
@@ -138,6 +143,31 @@
 			}).catch(() => {});
 		}, 1000);
 	}
+
+	// Scroll motion (GSAP, loaded lazily): rebuilt for every page. The first load
+	// waits for an idle moment; later navigations set up straight away so the new
+	// page can enter behind the view transition.
+	let stopMotion: (() => void) | undefined;
+	let motionRun = 0;
+	afterNavigate(({ type, shallow }) => {
+		if (shallow) return;
+		stopMotion?.();
+		stopMotion = undefined;
+		const run = ++motionRun;
+		if (page.url.pathname.startsWith('/admin') || prefersReducedMotion()) return;
+		const entrance = type !== 'enter';
+		const start = () =>
+			loadMotion()
+				.then((motion) => {
+					if (run !== motionRun) return;
+					stopMotion = setupPageMotion(motion, document.body, { entrance });
+				})
+				.catch(() => {
+					// Animation is decoration: the page is complete without it.
+				});
+		if (entrance) start();
+		else stopMotion = whenIdle(start);
+	});
 
 	afterNavigate(({ shallow }) => {
 		if (shallow) return;

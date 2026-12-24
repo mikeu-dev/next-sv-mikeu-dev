@@ -136,7 +136,7 @@
 				</div>
 			</div>
 			<dl
-				class="shard m-0 grid flex-[0_1_400px] grid-cols-2 gap-2.5 self-stretch rounded-[34px] bg-card p-2.5"
+				class="map-reveal shard m-0 grid flex-[0_1_400px] grid-cols-2 gap-2.5 self-stretch rounded-[34px] bg-card p-2.5"
 			>
 				<div class="flex flex-col justify-between gap-6 rounded-leaf bg-well px-[18px] py-4">
 					<dt class="font-mono text-xs text-muted-foreground">{m.gis_work_released()}</dt>
@@ -162,7 +162,7 @@
 	</div>
 
 	<!-- Illustrative bbox query on the project's layer -->
-	<figure class="shard m-0 flex flex-col">
+	<figure class="map-reveal shard m-0 flex flex-col">
 		<figcaption
 			class="tab tab-r flex h-11 items-center self-start px-5 font-mono text-xs font-semibold text-ink-soft"
 		>
@@ -224,7 +224,7 @@
 	{#if project.tags?.length}
 		<section
 			aria-labelledby="st"
-			class="shard flex flex-wrap items-center justify-between gap-6 rounded-[30px_12px_30px_12px] bg-card p-7"
+			class="map-reveal shard flex flex-wrap items-center justify-between gap-6 rounded-[30px_12px_30px_12px] bg-card p-7"
 		>
 			<h2 id="st" class="m-0 text-[26px] font-black">{m.gis_tech_stack()}</h2>
 			<div class="flex flex-wrap gap-2">
@@ -251,7 +251,7 @@
 						href={url}
 						target="_blank"
 						rel="noopener noreferrer"
-						class="shard lift block overflow-hidden rounded-[30px_12px_30px_12px] border-[10px] border-card bg-card"
+						class="map-reveal shard lift block overflow-hidden rounded-[30px_12px_30px_12px] border-[10px] border-card bg-card"
 					>
 						<img
 							src={optimizeImage(url, { width: 900, quality: 80 })}
@@ -266,7 +266,7 @@
 	{/if}
 
 	<div
-		class="shard flex flex-wrap items-center justify-between gap-4 rounded-[30px] bg-card px-6 py-4"
+		class="map-reveal shard flex flex-wrap items-center justify-between gap-4 rounded-[30px] bg-card px-6 py-4"
 	>
 		<ProjectReactions reactions={data.reactions} />
 		<ProjectShare title={project.title} />
@@ -287,7 +287,7 @@
 				{#each related as r (r.project.id)}
 					<a
 						href={r.href}
-						class="shard lift flex items-center gap-4 rounded-[30px_12px_30px_12px] bg-card p-3 text-foreground no-underline"
+						class="map-reveal shard lift flex items-center gap-4 rounded-[30px_12px_30px_12px] bg-card p-3 text-foreground no-underline"
 					>
 						<span class="relative size-24 flex-none overflow-hidden rounded-leaf">
 							<MapThumb x={r.x} y={r.y} zoom={5.2} />
