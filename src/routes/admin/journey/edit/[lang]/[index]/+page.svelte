@@ -4,6 +4,7 @@
 	import { toast } from 'svelte-sonner';
 	import type { PageData } from './$types';
 	import AIAssist from '#lib/components/admin/ai-assist.svelte';
+	import { JOURNEY_YEAR_PATTERN } from '#lib/journey.js';
 
 	let { data }: { data: PageData } = $props();
 
@@ -118,9 +119,10 @@
 					type="text"
 					bind:value={year}
 					required
-					pattern="^\d{4}$"
+					pattern={JOURNEY_YEAR_PATTERN}
+					title="2023, 2023 — 2026, or 2026 — Sekarang / Present"
 					class="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800"
-					placeholder="2024"
+					placeholder="2024 — Sekarang"
 				/>
 			</div>
 

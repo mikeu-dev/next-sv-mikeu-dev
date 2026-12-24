@@ -1,9 +1,15 @@
 import type { RequestHandler } from '@sveltejs/kit';
+import { isValidJourneyItem } from '#lib/journey.js';
 import { JourneyService } from '#lib/server/services/journey.service.js';
+import { isOwner } from '#lib/server/utils/project-visibility.js';
 
 const journeyService = new JourneyService();
 
-export const PUT: RequestHandler = async ({ params, request }) => {
+export const PUT: RequestHandler = async ({ params, request, locals }) => {
+	if (!isOwner(locals)) {
+		return Response.json({ error: 'Unauthorized' }, { status: 401 });
+	}
+
 	const { lang } = params;
 
 	if (lang !== 'en' && lang !== 'id') {
@@ -19,16 +25,8 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 		}
 
 		// Validate each item
-		for (const item of items) {
-			if (
-				!item.year ||
-				!item.title_id ||
-				!item.title_en ||
-				!item.description_id ||
-				!item.description_en
-			) {
-				return Response.json({ error: 'Invalid item structure' }, { status: 400 });
-			}
+		if (!items.every(isValidJourneyItem)) {
+			return Response.json({ error: 'Invalid item structure' }, { status: 400 });
 		}
 
 		// Update via Service
