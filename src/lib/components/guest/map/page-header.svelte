@@ -39,7 +39,7 @@
 	<div class="relative mx-[clamp(16px,4vw,56px)] mt-6 flex flex-wrap items-stretch gap-5 sm:mt-10">
 		<div data-ph-in class="shard flex max-w-[760px] min-w-0 flex-[1_1_520px] flex-col">
 			<p class="tab tab-r eyebrow flex h-[50px] items-center self-start px-[22px] text-sm">
-				{eyebrow}
+				<span data-scramble>{eyebrow}</span>
 			</p>
 			<div
 				class="flex flex-1 flex-col gap-4 rounded-[0_34px_34px_34px] bg-card p-[clamp(24px,3vw,40px)]"

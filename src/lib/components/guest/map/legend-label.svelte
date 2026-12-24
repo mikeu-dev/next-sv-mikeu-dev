@@ -13,5 +13,5 @@
 
 <p class="legend {klass}">
 	{#if parts.index}<span class="legend-index">{parts.index}</span>{/if}
-	<span>{parts.label}</span>
+	<span data-scramble>{parts.label}</span>
 </p>

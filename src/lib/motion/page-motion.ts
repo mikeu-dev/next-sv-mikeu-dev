@@ -244,6 +244,59 @@ export function setupPageMotion(
 				});
 			});
 
+			// GIS readouts: mono labels decode like a coordinate display settling.
+			all('[data-scramble]')
+				.filter(late)
+				.forEach((el) => {
+					const text = (el.textContent ?? '').trim();
+					if (!text) return;
+					gsap.to(el, {
+						duration: Math.min(1.4, 0.5 + text.length * 0.03),
+						ease: 'none',
+						scrambleText: {
+							text,
+							chars: '0123456789/·°NSEW',
+							revealDelay: 0.2,
+							speed: 0.6
+						},
+						scrollTrigger: { trigger: el, start: 'clamp(top 92%)', once: true }
+					});
+				});
+
+			// Figures count up from zero, and their bars fill, as they scroll in.
+			const counters: [HTMLElement, string][] = [];
+			all('[data-count]')
+				.filter(late)
+				.forEach((el) => {
+					const raw = el.textContent ?? '';
+					const hit = raw.match(/\d+/);
+					if (!hit || hit.index === undefined) return;
+					const head = raw.slice(0, hit.index);
+					const tail = raw.slice(hit.index + hit[0].length);
+					const n = { v: 0 };
+					counters.push([el, raw]);
+					el.textContent = head + 0 + tail;
+					gsap.to(n, {
+						v: Number(hit[0]),
+						duration: 1.4,
+						ease: 'power2.out',
+						snap: { v: 1 },
+						onUpdate: () => (el.textContent = head + n.v + tail),
+						scrollTrigger: { trigger: el, start: 'clamp(top 90%)', once: true }
+					});
+				});
+			all('[data-bar]')
+				.filter(late)
+				.forEach((bar) =>
+					gsap.from(bar, {
+						scaleX: 0,
+						transformOrigin: '0% 50%',
+						duration: 1.4,
+						ease: 'power2.out',
+						scrollTrigger: { trigger: bar, start: 'clamp(top 90%)', once: true }
+					})
+				);
+
 			// Pill buttons lean toward the cursor a little, like a pin pulled by a
 			// magnet, and settle back when it leaves.
 			const offMagnets: (() => void)[] = [];
@@ -288,6 +341,7 @@ export function setupPageMotion(
 
 			return () => {
 				offHero();
+				counters.forEach(([el, raw]) => (el.textContent = raw));
 				offMagnets.forEach((off) => off());
 				root.removeEventListener('focusin', onFocus);
 				tracks.forEach((track) => (track.style.animation = ''));
