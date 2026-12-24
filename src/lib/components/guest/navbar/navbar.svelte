@@ -213,7 +213,7 @@
 		<!-- Nav shard -->
 		<nav
 			aria-label="Main navigation"
-			class="pointer-events-auto flex h-16 min-w-0 flex-1 items-center gap-1 rounded-[10px_24px_24px_24px] pr-2 pl-4 sm:h-[76px] sm:pr-3.5 sm:pl-[22px] lg:rounded-[12px_0_30px_30px] {surface}"
+			class="pointer-events-auto flex h-16 min-w-0 flex-1 items-center gap-1 rounded-[10px_24px_24px_24px] pr-2 pl-4 sm:h-[76px] sm:pr-3.5 sm:pl-[22px] lg:rounded-[12px_0_6px_30px] {surface}"
 		>
 			<span class="display mr-3.5 text-[20px] whitespace-nowrap sm:text-[22px]"
 				>mikeu<span class="text-primary">.gis</span></span

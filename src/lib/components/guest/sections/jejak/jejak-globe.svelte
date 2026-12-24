@@ -625,16 +625,25 @@
 				name: 'jejak_night',
 				fragmentShader: `
 					uniform sampler2D colorTexture;
+					uniform float exposure;
+					uniform vec3 tint;
+					uniform float vignette;
 					in vec2 v_textureCoordinates;
 					void main() {
 						vec4 c = texture(colorTexture, v_textureCoordinates);
 						float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
-						vec3 night = c.rgb * vec3(0.30, 0.36, 0.58) + vec3(0.008, 0.012, 0.035);
-						vec3 lights = smoothstep(0.6, 0.95, l) * c.rgb * vec3(1.15, 0.85, 0.5);
-						vec3 g = night + lights;
-						float v = smoothstep(0.9, 0.3, length(v_textureCoordinates - 0.5));
-						out_FragColor = vec4(g * mix(0.5, 1.0, v), c.a);
-					}`
+						// dusk: blue-tinted, a touch desaturated, shadows lifted a little
+						vec3 base = mix(vec3(l), c.rgb, 0.75) * tint * exposure;
+						vec3 night = pow(max(base, 0.0), vec3(0.9)) + vec3(0.01, 0.014, 0.03);
+						vec3 lights = smoothstep(0.62, 0.95, l) * c.rgb * vec3(0.6, 0.45, 0.25);
+						float v = smoothstep(0.95, 0.35, length(v_textureCoordinates - 0.5));
+						out_FragColor = vec4((night + lights) * mix(1.0 - vignette, 1.0, v), c.a);
+					}`,
+				uniforms: {
+					exposure: 0.8,
+					tint: new C.Cartesian3(0.62, 0.74, 1.0),
+					vignette: 0.3
+				}
 			})
 		);
 		scene.postProcessStages.add(
@@ -732,7 +741,7 @@
 			scene.globe.baseColor = bg;
 			scene.globe.depthTestAgainstTerrain = hasIon;
 			// Thicker night haze: hides the far city, and Cesium skips the tiles it hides
-			scene.fog.density = 0.0016;
+			scene.fog.density = 0.0007;
 			scene.fog.screenSpaceErrorFactor = 4;
 			scene.fog.minimumBrightness = 0.02;
 			scene.highDynamicRange = false;
@@ -1045,6 +1054,9 @@
 				activeLandmark = null;
 			}, C.ScreenSpaceEventType.LEFT_CLICK);
 
+			// ?jejakdebug exposes the viewer to the console for tuning
+			if (new URLSearchParams(location.search).has('jejakdebug'))
+				(window as unknown as Record<string, unknown>).__jejak = { viewer, C };
 			ready = true;
 			onStatus(buildings ? 'ready' : 'basic');
 		})();
