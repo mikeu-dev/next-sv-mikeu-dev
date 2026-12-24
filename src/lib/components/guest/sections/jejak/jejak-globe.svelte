@@ -110,6 +110,8 @@
 	let orbitRange = RANGE;
 	/** photo-textured 3D tiles (Google, via Cesium ion) are shown instead of the globe */
 	let photoreal = false;
+	/** the 3D city tileset (photo tiles or OSM buildings) */
+	let cityTiles: CesiumNS = null;
 	/**
 	 * Flythrough: the glide path sampled into points with their distance along
 	 * the path and the highlighted place near each, built once the 3D city is
@@ -231,7 +233,18 @@
 				duration: 2.6,
 				easingFunction: C.EasingFunction.QUADRATIC_IN_OUT,
 				complete: () => {
-					if (touring) tourTime = 0.0001; // start gliding
+					// Let the street at the start load (up to 5 s), then glide
+					const city = cityTiles;
+					const t0 = performance.now();
+					const wait = () => {
+						if (!touring) return;
+						if (!city || city.tilesLoaded || performance.now() - t0 > 5000) {
+							tourTime = 0.0001;
+							return;
+						}
+						setTimeout(wait, 150);
+					};
+					wait();
 				}
 			});
 		});
@@ -785,6 +798,9 @@
 					// some GPUs), but flat at sea level, under the tiles' own ground.
 					scene.terrainProvider = new C.EllipsoidTerrainProvider();
 					scene.globe.depthTestAgainstTerrain = false;
+					// no street map on that flat globe: where photo tiles are still
+					// loading, the ground just reads as dark night
+					viewer.imageryLayers.get(0).alpha = 0;
 					photoreal = true;
 				} catch (error) {
 					console.warn('Jejak: photorealistic tiles unavailable, using OSM buildings', error);
@@ -809,6 +825,7 @@
 				}
 			}
 			const buildings = !!city;
+			cityTiles = city;
 			if (destroyed) return;
 
 			// Highlighted places: a dashed ring on the ground in the site's editing style
