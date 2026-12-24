@@ -820,8 +820,9 @@
 				try {
 					city = await C.createGooglePhotorealistic3DTileset(undefined, {
 						showCreditsOnScreen: true,
-						// a little less detail in the distance: fewer tiles to load and draw
-						maximumScreenSpaceError: 24,
+						// Jakarta's photo tiles are flat ground, so coarser detail barely
+						// shows and leaves a laptop far fewer tiles to load and draw
+						maximumScreenSpaceError: 32,
 						dynamicScreenSpaceError: true,
 						// keep loading tiles while the camera glides (default: wait until it stops)
 						cullRequestsWhileMoving: false,
@@ -968,9 +969,10 @@
 			// Built in the background: the roof heights need the city's tiles loaded.
 			// Streets (OSM, cached by our API): snap the flythrough onto them and
 			// generate the street life. The map works without them.
+			// (the flythrough waits for them, so give a cold API time to answer)
 			const roads = await Promise.race([
 				roadsLoading,
-				new Promise<JejakRoad[]>((r) => setTimeout(() => r([]), 8000))
+				new Promise<JejakRoad[]>((r) => setTimeout(() => r([]), 20000))
 			]);
 			if (destroyed) return;
 			routeReady = buildRoute(scene, routeGround, city, roads)
