@@ -99,7 +99,7 @@ async function shot(p: Page, name: string) {
 		say(`IMG ${name} ${n} ${b.slice(i, i + 16000)}`);
 }
 /** frames, the longest gap, and main-thread work in 5 seconds */
-async function pace(p: Page, name: string) {
+export async function pace(p: Page, name: string) {
 	const cdp = await p.context().newCDPSession(p);
 	await cdp.send('Performance.enable');
 	const get = async () =>
@@ -137,43 +137,58 @@ const ready = async (p: Page, name: string) => {
 	await p.waitForTimeout(9000);
 };
 
-it('looks at the hero and the Jejak page', { timeout: 900_000 }, async () => {
-	say(`CHROME ${browser.version()}`);
-	await visit('new-desktop', LOCAL, false, async (p) => {
-		await ready(p, 'new-desktop');
-		await shot(p, 'new-desktop');
-		await pace(p, 'new-desktop');
-		await p.evaluate(() => document.documentElement.classList.add('dark'));
-		await p.waitForTimeout(3000);
-		await shot(p, 'new-desktop-dark');
-		await p.evaluate(() => document.documentElement.classList.remove('dark'));
-		await p.locator('[data-hero] [role=toolbar] button').nth(2).click();
-		await p.waitForTimeout(6000);
-		await shot(p, 'new-desktop-north');
-	});
-	await visit('old-desktop', LIVE, false, async (p) => {
+it('looks at the loading screen', { timeout: 900_000 }, async () => {
+	for (const [name, dark, w, h] of [
+		['intro', false, 1440, 900],
+		['intro-dark', true, 1366, 680]
+	] as const)
+		await visit(name, `${LOCAL}/robots.txt`, false, async (p) => {
+			await p.setViewportSize({ width: w, height: h });
+			if (dark) await p.emulateMedia({ colorScheme: 'dark' });
+			// page time is stepped by hand, so slow software WebGL gets the time it needs
+			await p.clock.install();
+			await p.goto(`${LOCAL}/?intro=1`, { waitUntil: 'load' });
+			if (dark) await p.evaluate(() => document.documentElement.classList.add('dark'));
+			await p.waitForTimeout(1500);
+			await shot(p, `${name}-0`);
+			let up = -1;
+			for (let i = 1, n = 1; i <= 110; i++) {
+				await p.clock.runFor(50);
+				await p.waitForTimeout(up < 0 ? 120 : 40);
+				const s = await p.evaluate(() => [
+					document.documentElement.className,
+					!!document.querySelector('.hero-live canvas'),
+					document.querySelector('.sheet')?.className ?? 'gone'
+				]);
+				if (up < 0 && s[1]) {
+					up = i;
+					say(`T ${name} map mounted at ${i * 50}ms`);
+				}
+				if ([8, 18, 30, 40, 50, 58, 64, 68, 72, 80, 110].includes(i)) {
+					say(`S ${name}-${n} ${i * 50}ms ${JSON.stringify(s)}`);
+					await shot(p, `${name}-${n++}`);
+				}
+			}
+		});
+	await visit('real', `${LOCAL}/?intro=1`, false, async (p) => {
+		const t = Date.now();
+		await p.waitForFunction(() => !document.querySelector('.sheet'), null, { timeout: 60_000 });
+		say(`T real sheet gone +${Date.now() - t}ms`);
 		await p.waitForTimeout(12000);
-		await shot(p, 'old-desktop');
-		await pace(p, 'old-desktop');
+		await shot(p, 'real');
+		const js = await p.evaluate(() =>
+			(performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+				.filter((e) => e.encodedBodySize > 15000)
+				.map(
+					(e) =>
+						`${e.name.split('/').pop()}:${Math.round(e.encodedBodySize / 1024)}/${Math.round(e.decodedBodySize / 1024)}@${Math.round(e.startTime)}`
+				)
+		);
+		say(`JS ${js.join(' ')}`);
 	});
-	await visit('new-phone', LOCAL, true, async (p) => {
-		await ready(p, 'new-phone');
-		await shot(p, 'new-phone');
-		await pace(p, 'new-phone');
-	});
-	await visit('old-phone', LIVE, true, async (p) => {
-		await p.waitForTimeout(10000);
-		await shot(p, 'old-phone');
-		await pace(p, 'old-phone');
-	});
-	await visit('jejak-desktop', `${LIVE}/world`, false, async (p) => {
-		await p.waitForTimeout(25000);
-		await shot(p, 'jejak-desktop');
-		await pace(p, 'jejak-desktop');
-	});
-	await visit('jejak-phone', `${LIVE}/world`, true, async (p) => {
-		await p.waitForTimeout(25000);
-		await shot(p, 'jejak-phone');
+	await visit('phone', LOCAL, true, async (p) => {
+		await ready(p, 'phone');
+		await shot(p, 'phone');
 	});
 	expect(true).toBe(true);
 });
