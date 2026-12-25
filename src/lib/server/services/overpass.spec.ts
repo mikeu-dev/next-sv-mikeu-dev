@@ -14,6 +14,16 @@ describe('overpass', () => {
 		expect(fetchFn).toHaveBeenCalledTimes(2);
 	});
 
+	it('waits and tries again when asked to', async () => {
+		let calls = 0;
+		const fetchFn = vi.fn(async () =>
+			++calls <= 3 ? new Response('busy', { status: 429 }) : Response.json({ ok: 1 })
+		);
+		await expect(
+			overpass('q', fetchFn as unknown as typeof fetch, { rounds: 2, pauseMs: 1 })
+		).resolves.toEqual({ ok: 1 });
+	});
+
 	it('throws when every instance fails', async () => {
 		const fetchFn = vi.fn(async () => new Response('down', { status: 504 }));
 		await expect(overpass('q', fetchFn as unknown as typeof fetch)).rejects.toThrow(/504/);

@@ -13,7 +13,7 @@ export const prerender = true;
 export const GET: RequestHandler = async ({ fetch }) => {
 	let buildings: Awaited<ReturnType<typeof getJejakBuildings>> = [];
 	try {
-		buildings = await getJejakBuildings(fetch);
+		buildings = await getJejakBuildings(fetch, { rounds: 4, pauseMs: 20000 });
 	} catch (error) {
 		console.warn('Jejak buildings not baked into the build:', error);
 	}

@@ -12,7 +12,7 @@ export const prerender = true;
 export const GET: RequestHandler = async ({ fetch }) => {
 	let roads: Awaited<ReturnType<typeof getJejakRoads>> = [];
 	try {
-		roads = await getJejakRoads(fetch);
+		roads = await getJejakRoads(fetch, { rounds: 4, pauseMs: 20000 });
 	} catch (error) {
 		console.warn('Jejak roads not baked into the build:', error);
 	}

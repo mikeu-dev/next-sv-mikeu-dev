@@ -5,7 +5,7 @@
  * lights. Fetched on the server and cached, so visitors never call Overpass.
  */
 import { JEJAK_BOUNDS } from '#lib/config/jejak.js';
-import { overpass } from './overpass.js';
+import { overpass, type OverpassOptions } from './overpass.js';
 import type { JejakRoad, JejakRoadKind } from '#lib/types.js';
 
 const KINDS: readonly JejakRoadKind[] = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'];
@@ -51,9 +51,14 @@ export function parseOverpass(json: unknown): JejakRoad[] {
 	return roads;
 }
 
-export async function getJejakRoads(fetchFn: typeof fetch = fetch): Promise<JejakRoad[]> {
+export async function getJejakRoads(
+	fetchFn: typeof fetch = fetch,
+	opts: OverpassOptions = {}
+): Promise<JejakRoad[]> {
 	if (cache && Date.now() - cache.at < TTL_MS) return cache.roads;
-	const roads = parseOverpass(await overpass(overpassQuery(), fetchFn, 30000));
+	const roads = parseOverpass(
+		await overpass(overpassQuery(), fetchFn, { timeoutMs: 30000, ...opts })
+	);
 	if (roads.length) cache = { at: Date.now(), roads };
 	return roads;
 }

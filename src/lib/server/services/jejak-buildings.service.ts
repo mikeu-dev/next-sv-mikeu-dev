@@ -7,7 +7,7 @@
  * call Overpass.
  */
 import { JEJAK_BOUNDS } from '#lib/config/jejak.js';
-import { overpass } from './overpass.js';
+import { overpass, type OverpassOptions } from './overpass.js';
 import type { JejakBuilding } from '#lib/types.js';
 
 const TTL_MS = 24 * 60 * 60 * 1000;
@@ -87,9 +87,14 @@ export function parseBuildings(json: unknown): JejakBuilding[] {
 	return out;
 }
 
-export async function getJejakBuildings(fetchFn: typeof fetch = fetch): Promise<JejakBuilding[]> {
+export async function getJejakBuildings(
+	fetchFn: typeof fetch = fetch,
+	opts: OverpassOptions = {}
+): Promise<JejakBuilding[]> {
 	if (cache && Date.now() - cache.at < TTL_MS) return cache.buildings;
-	const buildings = parseBuildings(await overpass(buildingsQuery(), fetchFn, 60000));
+	const buildings = parseBuildings(
+		await overpass(buildingsQuery(), fetchFn, { timeoutMs: 60000, ...opts })
+	);
 	if (buildings.length) cache = { at: Date.now(), buildings };
 	return buildings;
 }
