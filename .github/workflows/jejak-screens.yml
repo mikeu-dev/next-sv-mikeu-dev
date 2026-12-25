@@ -1,0 +1,52 @@
+name: Jejak screenshots
+
+# Screenshots of the 3D Jejak map from a real Chrome (software WebGL), for
+# reviewing changes to the map without a GPU. Runs on pull requests that touch it.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/lib/components/guest/sections/jejak/**'
+      - 'src/routes/world/**'
+      - 'src/routes/api/jejak/**'
+      - 'e2e/jejak-screens.test.ts'
+      - 'playwright.jejak.config.ts'
+      - '.github/workflows/jejak-screens.yml'
+
+concurrency:
+  group: jejak-screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FLAGS_SECRET: ${{ secrets.FLAGS_SECRET || 'YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY=' }}
+      PUBLIC_CONTACT_EMAIL: ${{ secrets.PUBLIC_CONTACT_EMAIL || 'dummy@example.com' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: npx paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build
+      - name: Screenshots
+        run: pnpm exec playwright test --config playwright.jejak.config.ts --reporter=line
+      - name: Print results
+        if: always()
+        run: |
+          for f in jejak-screens/*.json; do echo "=== $f"; cat "$f"; echo; done
+          for f in jejak-screens/*.jpg; do echo "=== IMG $f"; base64 -w 0 "$f"; echo; echo "=== END"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jejak-screens
+          path: jejak-screens/
+          retention-days: 7
