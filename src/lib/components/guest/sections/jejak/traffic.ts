@@ -101,7 +101,6 @@ export interface Streak {
 	/** unit vector of the direction of travel */
 	dx: number;
 	dy: number;
-	head: boolean;
 }
 
 export interface Traffic {
@@ -134,8 +133,7 @@ export function createTraffic(roads: JejakRoad[], centre: LonLat): Traffic {
 					x: (p[0] - centre[0]) * kx - dy * c.side,
 					y: (p[1] - centre[1]) * ky + dx * c.side,
 					dx,
-					dy,
-					head: c.v > 0
+					dy
 				};
 			});
 		}
@@ -174,6 +172,7 @@ void main() {
 /** Minimal shape of the map the layer needs (keeps this file free of maplibre imports). */
 interface MapLike {
 	getZoom(): number;
+	getBearing(): number;
 	triggerRepaint(): void;
 }
 
@@ -259,8 +258,12 @@ export function createTrafficLayer(
 				data[o++] = v;
 				data[o++] = head;
 			};
+			// cars coming towards the camera show white headlights, the rest red tail lights
+			const b = (map.getBearing() * Math.PI) / 180;
+			const fx = Math.sin(b);
+			const fy = Math.cos(b);
 			for (const c of streaks) {
-				const h = c.head ? 1 : 0;
+				const h = c.dx * fx + c.dy * fy < 0 ? 1 : 0;
 				const nx = -c.dy * w;
 				const ny = c.dx * w;
 				const bx = c.x - c.dx * len;
