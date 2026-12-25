@@ -95,10 +95,20 @@ export function planTraffic(roads: JejakRoad[], seed = 2026): Car[] {
 	return cars.slice(0, MAX_CARS);
 }
 
+/** The cars as GeoJSON lines (plain types: no GeoJSON typings in this project). */
+export interface TrafficLines {
+	type: 'FeatureCollection';
+	features: {
+		type: 'Feature';
+		properties: { head: boolean };
+		geometry: { type: 'LineString'; coordinates: LonLat[] };
+	}[];
+}
+
 export interface Traffic {
 	advance(dt: number): void;
 	/** the cars as GeoJSON lines, `head: true` for headlights (towards the viewer's line direction) */
-	lines(): GeoJSON.FeatureCollection<GeoJSON.LineString>;
+	lines(): TrafficLines;
 }
 
 export function createTraffic(roads: JejakRoad[]): Traffic {
@@ -125,10 +135,10 @@ export function createTraffic(roads: JejakRoad[]): Traffic {
 					const ox = ((dy / len) * c.side) / kx;
 					const oy = ((-dx / len) * c.side) / 111320;
 					return {
-						type: 'Feature',
+						type: 'Feature' as const,
 						properties: { head: c.v > 0 },
 						geometry: {
-							type: 'LineString',
+							type: 'LineString' as const,
 							coordinates: [
 								[a.p[0] + ox, a.p[1] + oy],
 								[b.p[0] + ox, b.p[1] + oy]
