@@ -13,6 +13,9 @@ Outputs (run from the repo root:  python3 scripts/hero-scene/generate.py):
   static/images/map/hero-shadows.svg              cast shadows (under overlays)
   static/images/map/hero-buildings-{1..4}.svg     buildings in depth bands, far -> near
   src/lib/components/guest/sections/hero/hero-scene.json   projected overlays
+  src/lib/components/guest/sections/hero/live/plan.json    the plan itself, in
+                                                           metres, for the live
+                                                           MapLibre version
 Optional: --preview out.png draws a quick raster preview with Pillow.
 
 Pure Python 3; deterministic (fixed seed) so the output is stable.
@@ -694,9 +697,11 @@ def overlaps(a, b):
 
 SAMPLES = _samples()
 buildings = []
+offscreen = []  # lots outside this frame; the live map can pan and turn to them
 for l in lots:
 	cx, cy = (l[0] + l[2]) / 2, (l[1] + l[3]) / 2
 	if to_cam((cx, cy, 0))[2] < 60:
+		offscreen.append(l)
 		continue
 	h = height_for(*l)
 	d = dist_to_cam(cx, cy, h / 2)
@@ -706,6 +711,7 @@ for l in lots:
 		h *= 0.75
 	bs = box_screen(l, h)
 	if bs is None or not overlaps(bs, (-60, -60, W + 60, H + 60)):
+		offscreen.append(l)
 		continue
 	buildings.append((l, h))
 
@@ -800,6 +806,7 @@ dists = [dist_to_cam((b[0][0] + b[0][2]) / 2, (b[0][1] + b[0][3]) / 2) for b in 
 q = sorted(dists)
 cuts = [q[int(len(q) * k)] for k in (0.75, 0.5, 0.25)]  # far, mid-far, mid-near
 
+plants = []  # rooftop plant boxes: (building, x0, y0, x1, y1, height)
 for (l, h), d in zip(buildings, dists):
 	band = 1 if d >= cuts[0] else 2 if d >= cuts[1] else 3 if d >= cuts[2] else 4
 	fp = footprint(l)
@@ -828,7 +835,9 @@ for (l, h), d in zip(buildings, dists):
 		ux = x0 + w_ * random.uniform(0.15, 0.5)
 		uy = y0 + d_ * random.uniform(0.15, 0.5)
 		uw, ud = w_ * random.uniform(0.3, 0.45), d_ * random.uniform(0.3, 0.45)
-		ub, _ = draw_box([(ux, uy), (ux + uw, uy), (ux + uw, uy + ud), (ux, uy + ud)], h, h + random.uniform(5, 10), d, band, detail=False)
+		uh = random.uniform(5, 10)
+		plants.append((len(faces_by_band[1]) + len(faces_by_band[2]) + len(faces_by_band[3]) + len(faces_by_band[4]), ux, uy, ux + uw, uy + ud, uh))
+		ub, _ = draw_box([(ux, uy), (ux + uw, uy), (ux + uw, uy + ud), (ux, uy + ud)], h, h + uh, d, band, detail=False)
 		faces.append(ub)
 	elif h > 120:
 		faces.append('<path d="%s" fill="none" stroke="#FFF4E0" stroke-width="1.3" opacity=".8"/>' % pts_d(top))
@@ -1056,6 +1065,78 @@ scene = {
 print('camera', [round(c) for c in CAM], 'target', [round(c) for c in TARGET])
 print('buildings', len(buildings), 'per band', {k: len(v) for k, v in faces_by_band.items()})
 print('pins', scene['pins'], 'cars', len(traffic), 'streets', len(streets))
+
+# --------------------------------------------------------------------------
+# The plan for the live map (live/plan.json): the same city, not projected.
+# Whole metres east and north of the camera's target.
+# --------------------------------------------------------------------------
+def east(x):
+	return round(x - TARGET[0])
+
+
+def north(y):
+	return round(TARGET[1] - y)
+
+
+def flat(pts):
+	return [v for x, y in pts for v in (east(x), north(y))]
+
+
+def flat_box(x0, y0, x1, y1):
+	return [east(x0), north(y1), east(x1), north(y0)]
+
+
+# Lots this frame never shows, for when the live map is panned or turned. Their
+# own generator: the numbers above must not move.
+rnd2 = random.Random(77)
+VIEW_R = 1750
+extra = []
+for l in offscreen:
+	cx, cy = (l[0] + l[2]) / 2, (l[1] + l[3]) / 2
+	if math.dist((cx, cy), TARGET) > VIEW_R:
+		continue
+	h = rnd2.uniform(14, 52)
+	for dxc, dyc, r in DOWNTOWN:
+		k = max(0.0, 1 - math.hypot(cx - dxc, cy - dyc) / r)
+		h += k * k * rnd2.uniform(60, 300)
+	if dist_to_cam(cx, cy) < 1300 and rnd2.random() < 0.25:
+		h += rnd2.uniform(80, 320)
+	extra.append((l, min(h, CAM[2] * 0.7)))
+
+plan_streets = []
+for (o, c), spans in sorted(_streets.items()):
+	spans.sort()
+	cur = list(spans[0])
+	for lo, hi in spans[1:] + [(1e9, 1e9)]:
+		if lo <= cur[1] + 1:
+			cur[1] = max(cur[1], hi)
+			continue
+		# [vertical?, offset, from, to]
+		plan_streets.append([1, east(c), north(cur[1]), north(cur[0])] if o == 'v' else [0, north(c), east(cur[0]), east(cur[1])])
+		cur = [lo, hi]
+
+live = {
+	'sun': [round(SUN[0], 4), round(-SUN[1], 4), round(SUN[2], 4)],
+	'streets': plan_streets,
+	'parks': [flat(p) for p in PARKS],
+	'paths': [flat(p) for p in PARK_LINES],
+	'trees': [v for x, y, r in TREES for v in (east(x), north(y), round(r, 1))],
+	'river': flat(RIVER),
+	'pond': flat(POND),
+	'highways': [flat(p) for p in HIGHWAYS],
+	# x0, y0, x1, y1, height; the ones in the opening view first, far to near
+	'buildings': [v for l, h in buildings + extra for v in flat_box(*l) + [round(h)]],
+	'inView': len(buildings),
+	'plants': [v for i, x0, y0, x1, y1, h in plants for v in [i] + flat_box(x0, y0, x1, y1) + [round(h)]],
+	'route': flat(ROUTE),
+	'park': PARKS.index(POLY),
+	'parkHa': round(POLY_HA, 1),
+	'pier': {'at': [east(PIER[0]), north(PIER[1])], 'along': [round(PIER_T[0], 3), round(-PIER_T[1], 3)]}
+}
+LIVE = ROOT / 'src/lib/components/guest/sections/hero/live'
+LIVE.mkdir(exist_ok=True)
+(LIVE / 'plan.json').write_text(json.dumps(live, separators=(',', ':')))
+print('live plan', len(buildings), '+', len(extra), 'buildings', len(plan_streets), 'streets')
 
 # --------------------------------------------------------------------------
 # Optional raster preview (Pillow), for checking the camera without a browser

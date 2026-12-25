@@ -108,7 +108,7 @@ export function playHeroIntro(
 
 	// 6) Hand back to CSS once everything has landed.
 	// Only the properties set here are cleared: Svelte owns the rest of each
-	// element's inline style (panel widths, the camera's --cam).
+	// element's inline style (panel widths).
 	const finish = () => {
 		split?.revert();
 		split = null;
