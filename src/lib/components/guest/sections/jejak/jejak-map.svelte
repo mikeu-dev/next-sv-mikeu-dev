@@ -539,11 +539,7 @@
 			},
 			firstSymbol
 		);
-		const main: ExpressionSpecification = [
-			'all',
-			['==', ['geometry-type'], 'LineString'],
-			['in', ['get', 'class'], ['literal', MAIN]]
-		];
+		const main: ExpressionSpecification = ['in', ['get', 'class'], ['literal', MAIN]];
 		// warm glow under the main roads, a thin bright core on top
 		m.addLayer(
 			{
@@ -826,11 +822,13 @@
 	});
 </script>
 
+<!-- position inline: maplibre-gl.css sets its map container to relative, which would collapse it -->
 <div
 	bind:this={container}
 	role="application"
 	aria-label={label}
 	class="jejak-map absolute inset-0 {placing ? 'cursor-crosshair' : ''}"
+	style="position: absolute"
 >
 	<div class="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
 		{#each LANDMARKS as lm, i (lm.id)}
