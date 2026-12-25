@@ -1,8 +1,8 @@
 /**
  * Highlighted places shown on the Jejak map of Setiabudi (South Jakarta),
  * and the route of the camera flythrough that visits them.
- * Coordinates from Wikipedia; 3D buildings from OpenStreetMap
- * (© OpenStreetMap contributors, ODbL) via Cesium OSM Buildings.
+ * Coordinates from Wikipedia; streets and 3D buildings from OpenStreetMap
+ * (© OpenStreetMap contributors, ODbL) via OpenFreeMap vector tiles.
  */
 export interface Landmark {
 	id: string;
@@ -80,8 +80,8 @@ export const ROUTE: RoutePoint[] = [
 	{ id: 'lrt-setiabudi', point: [106.830124, -6.209316], landmark: 'lrt-setiabudi', via: true }
 ];
 
-/** Glide speed along the route, metres per second (about 125 km/h): slow enough for the photo tiles to stream in. */
-export const TOUR_SPEED = 35;
+/** Glide speed along the route, metres per second (about 180 km/h, a fast drone). */
+export const TOUR_SPEED = 50;
 /** Camera height above the street while gliding along it, metres. */
 export const TOUR_STREET_ALTITUDE = 30;
 /** Clearance above anything taller under the path (a flyover, a roof), metres. */

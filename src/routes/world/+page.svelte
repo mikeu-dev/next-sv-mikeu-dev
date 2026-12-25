@@ -4,12 +4,11 @@
 	import type { Footprint } from '#lib/types.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { PUBLIC_CESIUM_ION_TOKEN } from '$app/env/public';
 	import SEO from '#lib/components/seo/seo.svelte';
 	import TrakteerSupport from '#lib/components/guest/support/trakteer-support.svelte';
 	import JejakGlobe, {
 		type GlobeStatus
-	} from '#lib/components/guest/sections/jejak/jejak-globe.svelte';
+	} from '#lib/components/guest/sections/jejak/jejak-map.svelte';
 	import { formatCoords } from '#lib/components/guest/sections/jejak/landmarks.js';
 	import { JEJAK_MESSAGE_MAX, inJejakBounds } from '#lib/config/jejak.js';
 
@@ -157,7 +156,6 @@
 				bind:this={globe}
 				{footprints}
 				{locale}
-				token={PUBLIC_CESIUM_ION_TOKEN}
 				label={m.jejak_map_label()}
 				{dateFmt}
 				{cover}

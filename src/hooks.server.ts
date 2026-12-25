@@ -19,19 +19,18 @@ const handleSecurityHeaders: Handle = async ({ event, resolve }) => {
 	const response = await resolve(event);
 
 	// Content Security Policy
-	// jsDelivr is allowed only for the pinned Cesium build (Jejak page); keep the
-	// version in step with CESIUM_VERSION in jejak/cesium-loader.ts.
+	// The Jejak map loads its vector tiles, fonts and sprites from OpenFreeMap.
 	response.headers.set(
 		'Content-Security-Policy',
 		[
 			"default-src 'self'",
-			"script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://va.vercel-scripts.com https://*.googlesyndication.com https://adservice.google.com https://*.doubleclick.net https://*.adtrafficquality.google https://www.google.com https://cdn.jsdelivr.net/npm/cesium@1.120.0/",
-			"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net/npm/cesium@1.120.0/",
+			"script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://va.vercel-scripts.com https://*.googlesyndication.com https://adservice.google.com https://*.doubleclick.net https://*.adtrafficquality.google https://www.google.com",
+			"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
 			"img-src 'self' data: https: blob:",
 			"font-src 'self' https://fonts.gstatic.com",
-			"connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.google-analytics.com https://va.vercel-scripts.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google https://cdn.jsdelivr.net/npm/cesium@1.120.0/ https://unpkg.com https://lottie.host https://api.cesium.com https://assets.ion.cesium.com https://server.arcgisonline.com",
-			// Cesium spawns its web workers from blob: URLs that load scripts from jsDelivr
-			"worker-src 'self' blob: https://cdn.jsdelivr.net/npm/cesium@1.120.0/",
+			"connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.google-analytics.com https://va.vercel-scripts.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google https://unpkg.com https://lottie.host https://tiles.openfreemap.org",
+			// MapLibre runs its tile workers from a blob: URL
+			"worker-src 'self' blob:",
 			"frame-src 'self' https://*.doubleclick.net https://*.googlesyndication.com https://*.adtrafficquality.google https://www.google.com https://www.youtube.com",
 			"frame-ancestors 'none'",
 			"base-uri 'self'",
