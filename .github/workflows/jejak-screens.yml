@@ -10,6 +10,7 @@ on:
       - 'src/routes/world/**'
       - 'src/routes/api/jejak/**'
       - 'e2e/jejak-screens.test.ts'
+      - 'playwright.jejak.config.ts'
       - '.github/workflows/jejak-screens.yml'
 
 concurrency:
@@ -37,7 +38,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build
       - name: Screenshots
-        run: pnpm exec playwright test e2e/jejak-screens.test.ts --reporter=line
+        run: pnpm exec playwright test --config playwright.jejak.config.ts --reporter=line
       - uses: actions/upload-artifact@v4
         if: always()
         with:
