@@ -94,6 +94,37 @@
 	let labelEls: HTMLDivElement[] = $state([]);
 	/** note balloons by footprint id */
 	let noteEls: Record<string, HTMLDivElement> = $state({});
+
+	/**
+	 * Notes out of view (most were left in Purwakarta before the guestbook moved
+	 * to Setiabudi) get a marker on the edge of the map pointing towards them,
+	 * with how far they are. Notes within 3 km of each other share one marker.
+	 */
+	interface NoteGroup {
+		id: string;
+		lon: number;
+		lat: number;
+		ids: string[];
+		km: number;
+	}
+	const noteGroups = $derived.by(() => {
+		const groups: NoteGroup[] = [];
+		const sorted = [...footprints].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+		for (const f of sorted) {
+			const g = groups.find((x) => metres([x.lon, x.lat], [f.lon, f.lat]) < 3000);
+			if (g) g.ids.push(f.id);
+			else
+				groups.push({
+					id: f.id,
+					lon: f.lon,
+					lat: f.lat,
+					ids: [f.id],
+					km: metres([JEJAK_CENTER.lon, JEJAK_CENTER.lat], [f.lon, f.lat]) / 1000
+				});
+		}
+		return groups;
+	});
+	let edgeEls: Record<string, HTMLButtonElement> = $state({});
 	let ready = $state(false);
 	let activeLandmark = $state<string | null>(null);
 	/** [lon, lat] of each highlighted place, for its label */
@@ -480,6 +511,59 @@
 			el.style.zIndex = String(Math.round(10000 - p.y));
 		});
 		placeNoteBalloons(W, H, fadeOf(NOTE_FADE), taken);
+		placeEdgeMarkers(W, H);
+	}
+
+	/** Puts each out-of-view note group's marker on the map's edge, towards the notes. */
+	function placeEdgeMarkers(W: number, H: number) {
+		if (!map) return;
+		// the free part of the map, beside the side panel and under the navbar
+		let x0 = 0;
+		let x1 = W;
+		for (const [x, , w, h] of cover()) {
+			if (h < H / 2) continue;
+			if (x + w / 2 < W / 2) x0 = Math.max(x0, x + w);
+			else x1 = Math.min(x1, x);
+		}
+		const inset = 34;
+		const left = x0 + inset;
+		const right = x1 - inset;
+		const top = 96;
+		const bottom = H - 48;
+		const cx = (left + right) / 2;
+		const cy = (top + bottom) / 2;
+		const c = map.getCenter();
+		const bearing = (map.getBearing() * Math.PI) / 180;
+		for (const g of noteGroups) {
+			const el = edgeEls[g.id];
+			if (!el) continue;
+			const p = map.project([g.lon, g.lat]);
+			const inView =
+				p.x > x0 && p.x < x1 && p.y > 60 && p.y < H && map.getBounds().contains([g.lon, g.lat]);
+			if (touring || placing || inView || right - left < 120) {
+				el.style.visibility = 'hidden';
+				continue;
+			}
+			// direction on the ground from the map's centre, turned with the map
+			const kx = Math.cos((c.lat * Math.PI) / 180);
+			const east = (g.lon - c.lng) * kx;
+			const north = g.lat - c.lat;
+			const a = Math.atan2(east, north) - bearing;
+			const dx = Math.sin(a);
+			const dy = -Math.cos(a);
+			// where that ray from the centre meets the inset edge
+			const tx = dx > 0 ? (right - cx) / dx : dx < 0 ? (left - cx) / dx : Infinity;
+			const ty = dy > 0 ? (bottom - cy) / dy : dy < 0 ? (top - cy) / dy : Infinity;
+			const t = Math.min(tx, ty);
+			el.style.visibility = 'visible';
+			el.style.transform = `translate3d(${Math.round(cx + dx * t)}px,${Math.round(cy + dy * t)}px,0) translate(-50%,-50%)`;
+			el.style.setProperty('--dir', `${a}rad`);
+		}
+	}
+
+	/** A click on an edge marker: open its newest note (the camera flies there). */
+	function openGroup(g: NoteGroup) {
+		onSelect(g.ids[0]);
 	}
 
 	/**
@@ -677,7 +761,7 @@
 			type: 'circle',
 			source: 'notes',
 			paint: {
-				'circle-radius': ['case', ['get', 'selected'], 6, 4.5],
+				'circle-radius': ['case', ['get', 'selected'], 8, 6.5],
 				'circle-color': ['case', ['get', 'selected'], primary, css('--route', '#e0662b')],
 				'circle-stroke-color': '#ffffff',
 				'circle-stroke-width': 2.5,
@@ -1010,6 +1094,39 @@
 				</button>
 			</div>
 		{/each}
+
+		<!-- Markers on the edge of the map for notes out of view -->
+		{#each noteGroups as g (g.id)}
+			<button
+				bind:this={edgeEls[g.id]}
+				type="button"
+				class="edge absolute top-0 left-0"
+				style="visibility: hidden"
+				aria-label={locale === 'id'
+					? `${g.ids.length} jejak, ${Math.round(g.km)} km dari sini`
+					: `${g.ids.length} ${g.ids.length > 1 ? 'notes' : 'note'}, ${Math.round(g.km)} km away`}
+				onclick={() => openGroup(g)}
+			>
+				<span class="edge-pin" aria-hidden="true">
+					<svg viewBox="0 0 30 40" width="18" height="24"
+						><path
+							d="M15 1C7.3 1 1 7.1 1 14.7 1 25 15 39 15 39s14-14 14-24.3C29 7.1 22.7 1 15 1z"
+						/><circle cx="15" cy="15" r="5" fill="#fff" /></svg
+					>
+				</span>
+				<span class="edge-text">
+					<strong
+						>{g.ids.length}
+						{locale === 'id' ? 'jejak' : g.ids.length > 1 ? 'notes' : 'note'}</strong
+					>
+					<span>{Math.round(g.km)} km</span>
+				</span>
+				<span class="edge-arrow" aria-hidden="true">
+					<svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 3l6 8h-4v10h-4V11H6z" /></svg
+					>
+				</span>
+			</button>
+		{/each}
 	</div>
 </div>
 
@@ -1165,6 +1282,51 @@
 	}
 	.nt.selected .nt-stem {
 		background: var(--primary);
+	}
+	/* Edge markers: a pin, the count and distance, and an arrow towards the notes */
+	.edge {
+		all: unset;
+		position: absolute;
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		padding: 6px 10px 6px 8px;
+		background: var(--card);
+		color: var(--card-foreground);
+		border-radius: 999px;
+		box-shadow:
+			rgba(30, 32, 38, 0.22) 0 8px 18px,
+			rgba(30, 32, 38, 0.12) 0 1px 2px;
+		cursor: pointer;
+		pointer-events: auto;
+		font-family: inherit;
+		white-space: nowrap;
+		will-change: transform;
+	}
+	.edge:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+	.edge-pin {
+		display: flex;
+		fill: var(--route, #e0662b);
+		filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+	}
+	.edge-text {
+		display: flex;
+		flex-direction: column;
+		line-height: 1.15;
+		font-size: 12px;
+	}
+	.edge-text span {
+		font-size: 10.5px;
+		opacity: 0.7;
+		font-variant-numeric: tabular-nums;
+	}
+	.edge-arrow {
+		display: flex;
+		fill: var(--primary);
+		transform: rotate(var(--dir, 0rad));
 	}
 	.nt-btn {
 		all: unset;
