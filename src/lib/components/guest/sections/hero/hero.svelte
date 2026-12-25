@@ -14,6 +14,7 @@
 	import { H, heroLayout, introPills } from './hero-shapes.js';
 	import { loadMotion, motionReady } from '#lib/motion/motion.js';
 	import { playHeroIntro } from '#lib/motion/hero-intro.js';
+	import HeroIntro from './intro/hero-intro.svelte';
 
 	const email = PUBLIC_CONTACT_EMAIL || 'rikiruswandi28@gmail.com';
 
@@ -152,62 +153,62 @@
 
 	// --- Panels --------------------------------------------------------------
 	let width = $state(1440);
+	/** how much of the hero's height the window shows */
+	let seen = $state(H);
 	let leftOpen = $state(true);
 	let rightOpen = $state(true);
 	let askOpen = $state(false);
 	let L = $derived(heroLayout(width, leftOpen, rightOpen));
-	let P = $derived(introPills(width));
+	let P = $derived(introPills(width, seen));
 	let shapes = $derived([
 		[L.leftD, P.leftD],
 		[L.headD, P.headD],
 		[L.rightD, P.rightD]
 	]);
 
-	// --- Intro: loading pills that morph into the shards ----------------------
+	// --- Intro: the city is mapped, then the pills morph into the shards -------
 	// An inline script in app.html adds `intro` to <html> before first paint on
 	// a first desktop visit (skipped for reduced motion, bots and repeat visits
-	// in the same session). While it is set, CSS draws the shards as three
-	// loading pills, hides the hero's content and zooms the camera out; removing
-	// it morphs pills → shards and staggers the content in. Once GSAP is loaded
-	// (fetched as the intro starts) the reveal plays as one GSAP timeline
+	// in the same session). While it is set, a map sheet covers the hero and the
+	// city is drawn on it (intro/hero-intro.svelte), CSS draws the shards as three
+	// loading pills and hides the hero's content; removing it morphs pills →
+	// shards and staggers the content in. Once GSAP is loaded (fetched as the
+	// intro starts) the reveal plays as one GSAP timeline
 	// (src/lib/motion/hero-intro.ts); the CSS delays remain the fallback.
-	const INTRO_MIN_MS = 2400;
-	const INTRO_MAX_MS = 6000;
 	const MAP_IMAGES = ['shadows', 'buildings-1', 'buildings-2', 'buildings-3', 'buildings-4'].map(
 		(l) => `/images/map/hero-${l}.svg?v=${artVersion}`
 	);
-	let introProgress = $state(0);
-	let introLoaded = $state(false);
-	let introEase = $derived(1 - (1 - introProgress) ** 2);
-	let introZoom = $derived(12 + 4 * introEase);
-	let introTile = $derived.by(() => {
-		const z = Math.floor(introZoom);
-		const shift = 2 ** (16 - z);
-		return `${z}/${Math.floor(52326 / shift)}/${Math.floor(33966 / shift)}`;
+	/** the loading sheet: up (or unknown yet, on the server), fading, gone */
+	let sheet = $state<'up' | 'leaving' | 'gone'>('up');
+	/** the intro is playing: the map waits for its cue, then holds still under the sheet */
+	let playing = $state(false);
+	let mapTime = $state(true);
+	let imagesLoaded = $state(0);
+	const mapReady = $derived(mode === 'drawn' ? imagesLoaded >= MAP_IMAGES.length : liveUp);
+	// The drawn map is on the sheet's schedule through its pictures
+	$effect(() => {
+		if (!playing || mode !== 'drawn') return;
+		for (const src of MAP_IMAGES) {
+			const img = new Image();
+			img.onload = img.onerror = () => imagesLoaded++;
+			img.src = src;
+		}
 	});
 	let finishIntro = () => {};
 	let heroEl: HTMLElement | undefined = $state();
 
 	onMount(() => {
 		const root = document.documentElement;
-		if (!root.classList.contains('intro')) return;
+		if (!root.classList.contains('intro')) {
+			sheet = 'gone';
+			return;
+		}
+		playing = true;
+		mapTime = false;
+		seen = Math.min(H, Math.max(560, window.innerHeight));
 		// Fetch GSAP now so the reveal can be choreographed when loading ends.
 		loadMotion().catch(() => {});
 
-		// The drawn map waits for its pictures, the live one for its first frame.
-		let loaded = 0;
-		let asked = false;
-		const askImages = () => {
-			asked = true;
-			for (const src of MAP_IMAGES) {
-				const img = new Image();
-				img.onload = img.onerror = () => loaded++;
-				img.src = src;
-			}
-		};
-
-		const start = performance.now();
-		let raf = 0;
 		let done = false;
 		let stopReveal: (() => void) | undefined;
 		const timers: ReturnType<typeof setTimeout>[] = [];
@@ -217,10 +218,12 @@
 		function end() {
 			if (done) return;
 			done = true;
-			cancelAnimationFrame(raf);
 			window.removeEventListener('keydown', onKey);
-			introProgress = 1;
-			introLoaded = true;
+			// The buildings start rising as the sheet fades off them.
+			playing = false;
+			mapTime = true;
+			sheet = 'leaving';
+			timers.push(setTimeout(() => (sheet = 'gone'), 700));
 			try {
 				sessionStorage.setItem('mikeu-intro', '1');
 			} catch {
@@ -248,23 +251,7 @@
 		finishIntro = end;
 		window.addEventListener('keydown', onKey);
 
-		const tick = (now: number) => {
-			const t = Math.max(0, now - start);
-			const byTime = Math.min(1, t / INTRO_MIN_MS);
-			if (mode === 'drawn' && !asked) askImages();
-			const byLoad = mode === 'drawn' ? loaded / MAP_IMAGES.length : liveUp ? 1 : 0;
-			// time drives the bar; it waits at 90% for a map that is still loading
-			introProgress = t > INTRO_MAX_MS ? 1 : Math.min(byTime, Math.max(byLoad, 0.9));
-			if (introProgress >= 1 && !introLoaded) {
-				introLoaded = true;
-				timers.push(setTimeout(end, 700)); // let "3D buildings loaded" read
-			}
-			if (!done) raf = requestAnimationFrame(tick);
-		};
-		raf = requestAnimationFrame(tick);
-
 		return () => {
-			cancelAnimationFrame(raf);
 			timers.forEach(clearTimeout);
 			stopReveal?.();
 			window.removeEventListener('keydown', onKey);
@@ -322,20 +309,21 @@
 	bind:clientWidth={width}
 	class="relative hidden h-[900px] overflow-hidden bg-background lg:block"
 >
-	<div class="intro-cam absolute inset-0" style="--cam: {(0.62 + 0.38 * introEase).toFixed(4)}">
+	<div class="intro-cam absolute inset-0">
 		<!-- GSAP camera (src/lib/motion): cursor parallax and the scroll-out push-in -->
 		<div data-hero-cam class="absolute inset-0 isolate">
-			{#if mode === 'drawn' && Drawn}
+			{#if mode === 'drawn' && Drawn && !playing}
 				{#if desktop}<Drawn {layers} {artScale} />{/if}
 			{:else}
 				{#if !(desktop && posterGone)}<HeroPoster />{/if}
-				{#if mode === 'live' && Live && desktop}
+				{#if mode === 'live' && Live && desktop && mapTime}
 					<Live
 						bind:this={live}
 						{layers}
 						{zoom}
 						{bearing}
 						draggable
+						hold={playing}
 						onStatus={onLive}
 						onScale={(b) => (bar = b)}
 					/>
@@ -344,6 +332,14 @@
 			<HeroSky birds={mode === 'drawn'} />
 		</div>
 	</div>
+	{#if sheet !== 'gone'}
+		<HeroIntro
+			ready={mapReady}
+			leaving={sheet === 'leaving'}
+			onMapTime={() => (mapTime = true)}
+			onDone={() => finishIntro()}
+		/>
+	{/if}
 
 	<!-- Cursor box + coordinates (hidden over the panels) -->
 	<div
@@ -412,45 +408,15 @@
 			<span class="text-[17px] font-black tracking-[-0.01em]"
 				>mikeu<span class="text-primary">.gis</span></span
 			>
-			<span class="ml-auto font-mono text-xs text-muted-foreground">{m.gis_intro_loading()}</span>
+			<span class="ml-auto font-mono text-xs text-muted-foreground">EPSG:3857</span>
 		</div>
 		<div
-			class="absolute top-8 flex h-11 w-[280px] items-center justify-between px-5 font-mono text-xs text-ink-soft"
+			class="absolute top-8 flex h-11 w-[280px] items-center justify-center px-5 font-mono text-xs whitespace-nowrap text-ink-soft"
 			style="left: {Math.max(1024, width) - 312}px"
 		>
-			<span>ZOOM <b class="text-foreground">{introZoom.toFixed(1)}</b></span>
-			<span>TILE {introTile}</span>
+			6.5569° S, 107.4431° E
 		</div>
 	</div>
-	<div
-		class="intro-only absolute right-8 left-8 flex h-[46px] items-center gap-4 px-5"
-		style="top: 822px"
-	>
-		<span
-			aria-hidden="true"
-			class="font-mono text-xs font-semibold whitespace-nowrap {introLoaded
-				? 'text-primary'
-				: 'text-ink-soft'}"
-		>
-			{introLoaded ? m.gis_intro_loaded() : m.gis_intro_fetching()}
-		</span>
-		<span aria-hidden="true" class="relative h-1.5 flex-1 overflow-hidden rounded-full bg-well">
-			<span
-				class="absolute inset-y-0 left-0 rounded-full bg-primary"
-				style="width: {(introProgress * 100).toFixed(1)}%"
-			></span>
-		</span>
-		<span aria-hidden="true" class="w-10 text-right font-mono text-xs text-ink-soft tabular-nums"
-			>{Math.round(introProgress * 100)}%</span
-		>
-		<button
-			type="button"
-			onclick={() => finishIntro()}
-			class="pointer-events-auto -mr-2 min-h-9 rounded-leaf-sm px-3 text-sm font-extrabold text-primary hover:bg-white/70"
-			>{m.gis_intro_skip()}</button
-		>
-	</div>
-
 	<!-- Left: profile -->
 	<section
 		aria-label={m.gis_hero_profile()}
@@ -928,6 +894,7 @@
 					{layers}
 					rise={false}
 					focusX={PHONE_FOCUS}
+					clearTop={180}
 					shift={((panX - PHONE_FOCUS) / 100) * panRange()}
 					onStatus={onLive}
 				/>
@@ -1018,9 +985,11 @@
 	/* Intro: the shards start as loading pills, then morph into place */
 	:global(html.intro) .morph {
 		d: var(--pill);
+		transition: none;
 	}
 	:global(html.intro) .clip {
 		clip-path: var(--pill);
+		transition: none;
 	}
 	:global(html.intro-done) .morph,
 	:global(html.intro-done) .clip,

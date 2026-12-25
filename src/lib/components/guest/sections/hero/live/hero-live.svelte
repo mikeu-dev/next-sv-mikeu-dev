@@ -44,6 +44,8 @@
 		shift = 0,
 		rise = true,
 		draggable = false,
+		clearTop = 0,
+		hold = false,
 		onStatus,
 		onScale
 	}: {
@@ -58,6 +60,10 @@
 		rise?: boolean;
 		/** the map can be dragged with the mouse */
 		draggable?: boolean;
+		/** labels this close to the top (px) would slip under the page's buttons: leave them out */
+		clearTop?: number;
+		/** drawn but not started: nothing rises or moves yet (under the loading sheet) */
+		hold?: boolean;
 		onStatus: (s: LiveStatus) => void;
 		/** the scale bar's distance and width changed */
 		onScale?: (bar: { metres: number; width: number }) => void;
@@ -277,6 +283,7 @@
 				if (!el) return;
 				const p = mlMap.project(toLonLat(at));
 				el.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0)${turn}`;
+				el.style.visibility = p.y < clearTop ? 'hidden' : '';
 			};
 			const label = () => {
 				for (const t of tags) pin(t.id, t.at);
@@ -292,7 +299,7 @@
 				if (gone || failed) return;
 				raf = 0;
 				const step = now - last;
-				const dt = Math.min(0.1, step / 1000);
+				const dt = hold ? 0 : Math.min(0.1, step / 1000);
 				last = now;
 				city.time += dt;
 				city.rise += dt;
@@ -321,7 +328,7 @@
 					onStatus('ready');
 				}
 				// Too slow for this screen: draw fewer pixels, down to 0.75 per CSS pixel
-				if (++frames > 90 && step < 250) {
+				if (!hold && ++frames > 90 && step < 250) {
 					slow += step;
 					if (frames >= 150) {
 						if (slow / 60 > 24 && ratio > 0.75) {
@@ -374,7 +381,7 @@
 </div>
 <!-- Labels and pins, over the clouds that hero.svelte draws above the map. -->
 <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
-	{#if shown}
+	{#if shown && !hold}
 		<span bind:this={els.river} class="tag">
 			<span class="river">Sungai</span>
 		</span>

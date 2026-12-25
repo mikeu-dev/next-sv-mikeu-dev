@@ -142,19 +142,24 @@ export function heroLayout(width: number, leftOpen: boolean, rightOpen: boolean)
  * The intro's starting shapes: three small "loading" pills with the same point
  * counts as the shards they morph into — a status pill top-left (→ nav bar), a
  * status pill top-right (→ layer panel) and a progress bar along the bottom
- * (→ profile panel).
+ * (→ profile panel), at the bottom of what the window shows of the hero (`seen`).
  */
-export function introPills(width: number): { leftD: string; headD: string; rightD: string } {
+export function introPills(
+	width: number,
+	seen = H
+): { leftD: string; headD: string; rightD: string } {
 	const W = Math.max(1024, width);
+	const top = seen - 78;
+	const end = seen - 32;
 	const left: Pt[] = [
-		[32, 822],
-		[232, 822],
-		[232, 822],
-		[W - 32, 822],
-		[W - 32, 868],
-		[W - 332, 868],
-		[W - 332, 868],
-		[32, 868]
+		[32, top],
+		[232, top],
+		[232, top],
+		[W - 32, top],
+		[W - 32, end],
+		[W - 332, end],
+		[W - 332, end],
+		[32, end]
 	];
 	const head: Pt[] = [
 		[32, 32],
