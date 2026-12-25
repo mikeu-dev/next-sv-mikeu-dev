@@ -98,7 +98,7 @@
 	/**
 	 * Notes out of view (most were left in Purwakarta before the guestbook moved
 	 * to Setiabudi) get a marker on the edge of the map pointing towards them,
-	 * with how far they are. Notes within 3 km of each other share one marker.
+	 * with how far they are. Notes within 10 km of each other share one marker.
 	 */
 	interface NoteGroup {
 		id: string;
@@ -111,7 +111,7 @@
 		const groups: NoteGroup[] = [];
 		const sorted = [...footprints].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 		for (const f of sorted) {
-			const g = groups.find((x) => metres([x.lon, x.lat], [f.lon, f.lat]) < 3000);
+			const g = groups.find((x) => metres([x.lon, x.lat], [f.lon, f.lat]) < 10000);
 			if (g) g.ids.push(f.id);
 			else
 				groups.push({
@@ -525,7 +525,7 @@
 			if (x + w / 2 < W / 2) x0 = Math.max(x0, x + w);
 			else x1 = Math.min(x1, x);
 		}
-		const inset = 34;
+		const inset = 16;
 		const left = x0 + inset;
 		const right = x1 - inset;
 		const top = 96;
@@ -555,8 +555,12 @@
 			const tx = dx > 0 ? (right - cx) / dx : dx < 0 ? (left - cx) / dx : Infinity;
 			const ty = dy > 0 ? (bottom - cy) / dy : dy < 0 ? (top - cy) / dy : Infinity;
 			const t = Math.min(tx, ty);
+			// keep the whole marker inside the free area
+			const [w, h] = sizeOf(`edge:${g.id}`, el);
+			const x = Math.min(right - w / 2, Math.max(left + w / 2, cx + dx * t));
+			const y = Math.min(bottom - h / 2, Math.max(top + h / 2, cy + dy * t));
 			el.style.visibility = 'visible';
-			el.style.transform = `translate3d(${Math.round(cx + dx * t)}px,${Math.round(cy + dy * t)}px,0) translate(-50%,-50%)`;
+			el.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%,-50%)`;
 			el.style.setProperty('--dir', `${a}rad`);
 		}
 	}
