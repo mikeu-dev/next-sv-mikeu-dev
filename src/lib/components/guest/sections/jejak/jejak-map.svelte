@@ -20,6 +20,7 @@
 	import type { Footprint, JejakBuilding, JejakRoad } from '#lib/types.js';
 	import { JEJAK_BOUNDS } from '#lib/config/jejak.js';
 	import { pathAlongRoads, removeLoops, resample, metres } from './road-path.js';
+	import { createTraffic, type Traffic } from './traffic.js';
 	import {
 		LANDMARKS,
 		LANDMARK_ICONS,
@@ -111,6 +112,7 @@
 	let travelled = 0;
 	let tourTime = 0;
 	let roadsLoading: Promise<JejakRoad[]> = Promise.resolve([]);
+	let traffic: Traffic | null = null;
 
 	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const css = (name: string, fallback: string) =>
@@ -579,33 +581,23 @@
 			},
 			'city-3d'
 		);
-		// Traffic: moving dashes of headlight white one side, tail-light red the other
-		const lane = (offset: number) =>
-			['interpolate', ['exponential', 1.6], ['zoom'], 13, offset * 0.4, 18, offset * 6] as const;
-		for (const [id, color, offset] of [
-			['traffic-head', '#fff4d6', 1],
-			['traffic-tail', '#ff3b2f', -1]
-		] as const) {
-			m.addLayer(
-				{
-					id,
-					type: 'line',
-					source: 'openmaptiles',
-					'source-layer': 'transportation',
-					filter: main,
-					minzoom: 14,
-					layout: { 'line-cap': 'butt', 'line-join': 'round' },
-					paint: {
-						'line-color': color,
-						'line-opacity': 0.9,
-						'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 14, 1.2, 18, 4],
-						'line-offset': lane(offset) as unknown as ExpressionSpecification,
-						'line-dasharray': [0, 4, 3]
-					}
-				},
-				'city-3d'
-			);
-		}
+		// Traffic: car light streaks on the main roads (see traffic.ts), flat on the street
+		m.addSource('traffic', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+		m.addLayer(
+			{
+				id: 'traffic',
+				type: 'line',
+				source: 'traffic',
+				minzoom: 14,
+				layout: { 'line-cap': 'round' },
+				paint: {
+					'line-color': ['case', ['get', 'head'], '#fff4d6', '#ff3b2f'],
+					'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 14, 1.2, 18, 4],
+					'line-blur': 0.6
+				}
+			},
+			'city-3d'
+		);
 		// Highlighted places: a dashed ring on the ground in the site's editing style
 		const primary = css('--primary', '#2b4c80');
 		m.addSource('places', {
@@ -707,25 +699,6 @@
 		);
 	}
 
-	/** Steps of the moving traffic dash (MapLibre's "animate a line" example): a dash slides along its gap. */
-	const DASH_STEPS: number[][] = [
-		[0, 4, 3],
-		[0.5, 4, 2.5],
-		[1, 4, 2],
-		[1.5, 4, 1.5],
-		[2, 4, 1],
-		[2.5, 4, 0.5],
-		[3, 4, 0],
-		[0, 0.5, 3, 3.5],
-		[0, 1, 3, 3],
-		[0, 1.5, 3, 2.5],
-		[0, 2, 3, 2],
-		[0, 2.5, 3, 1.5],
-		[0, 3, 3, 1],
-		[0, 3.5, 3, 0.5]
-	];
-	let dashStep = 0;
-
 	onMount(() => {
 		let destroyed = false;
 		roadsLoading = fetch('/api/jejak/roads')
@@ -733,7 +706,9 @@
 			.then((d: { roads?: JejakRoad[] }) => d.roads ?? [])
 			.catch(() => []);
 		routeReady = roadsLoading.then((roads) => {
-			if (!destroyed) buildRoute(roads);
+			if (destroyed) return;
+			buildRoute(roads);
+			if (roads.length) traffic = createTraffic(roads);
 		});
 		const buildingsLoading: Promise<JejakBuilding[]> = fetch('/api/jejak/buildings')
 			.then((r) => (r.ok ? r.json() : { buildings: [] }))
@@ -830,21 +805,19 @@
 			m.on('render', placeOverlays);
 
 			let last = performance.now();
-			let lastDash = 0;
+			let lastTraffic = 0;
 			const frame = (t: number) => {
 				raf = requestAnimationFrame(frame);
 				const dt = Math.min((t - last) / 1000, 0.25);
 				last = t;
 				if (document.hidden || destroyed) return;
-				if (!still && t - lastDash > 70 && m.getZoom() >= 14) {
-					lastDash = t;
-					dashStep = (dashStep + 1) % DASH_STEPS.length;
-					const head = DASH_STEPS[dashStep];
-					const tail = DASH_STEPS[(DASH_STEPS.length - dashStep) % DASH_STEPS.length];
-					if (m.getLayer('traffic-head'))
-						m.setPaintProperty('traffic-head', 'line-dasharray', head);
-					if (m.getLayer('traffic-tail'))
-						m.setPaintProperty('traffic-tail', 'line-dasharray', tail);
+				if (traffic && !still) {
+					traffic.advance(dt);
+					// the cars are redrawn a few times a second, not every frame
+					if (t - lastTraffic > 90 && m.getZoom() >= 14) {
+						lastTraffic = t;
+						(m.getSource('traffic') as GeoJSONSource | undefined)?.setData(traffic.lines());
+					}
 				}
 				if (touring) {
 					glideStep(dt);
