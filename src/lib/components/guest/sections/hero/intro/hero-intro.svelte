@@ -80,10 +80,11 @@
 		const ctx = canvas.getContext('2d', { alpha: false });
 		const css = (name: string, fallback: string) =>
 			getComputedStyle(root).getPropertyValue(name).trim() || fallback;
-		const look = {
-			dark: root.classList.contains('dark'),
+		const lookFor = (dark: boolean) => ({
+			dark,
 			accents: { primary: css('--primary', '#2b4c80'), route: css('--route', '#a34a17') }
-		};
+		});
+		let look = lookFor(root.classList.contains('dark'));
 		const start = performance.now();
 		let last = start;
 		let t = 0;
@@ -116,6 +117,8 @@
 				tilt
 			};
 			const [W, H] = [canvas.clientWidth, canvas.clientHeight];
+			const dark = root.classList.contains('dark');
+			if (dark !== look.dark) look = lookFor(dark);
 			if (scene && ctx && W) {
 				const ratio = Math.min(devicePixelRatio, 1.5);
 				if (canvas.width !== Math.round(W * ratio) || canvas.height !== Math.round(H * ratio)) {
@@ -185,14 +188,19 @@
 	.bar {
 		/* the hero is 900px tall; most laptops show less of it */
 		--seen: min(100svh, 900px);
+		/* the drawing's ground colour (plan-scene.ts), so it fades in unseen */
+		--sheet: #f4f2ed;
 		display: none;
 	}
 	:global(html.intro) .sheet,
 	.sheet.leaving {
 		display: block;
 	}
+	:global(.dark) .sheet {
+		--sheet: #2e2d2a;
+	}
 	.sheet {
-		background: var(--background);
+		background: var(--sheet);
 	}
 	.sheet.leaving {
 		opacity: 0;
@@ -315,7 +323,7 @@
 		left: 0.05em;
 		top: 0;
 		color: var(--foreground);
-		-webkit-text-stroke: 0.09em var(--background);
+		-webkit-text-stroke: 0.09em var(--sheet);
 		paint-order: stroke fill;
 		transition: transform 0.6s cubic-bezier(0.7, 0, 0.15, 1);
 	}
