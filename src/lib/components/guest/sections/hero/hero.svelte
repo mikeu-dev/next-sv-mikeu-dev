@@ -324,7 +324,7 @@
 >
 	<div class="intro-cam absolute inset-0" style="--cam: {(0.62 + 0.38 * introEase).toFixed(4)}">
 		<!-- GSAP camera (src/lib/motion): cursor parallax and the scroll-out push-in -->
-		<div data-hero-cam class="absolute inset-0">
+		<div data-hero-cam class="absolute inset-0 isolate">
 			{#if mode === 'drawn' && Drawn}
 				{#if desktop}<Drawn {layers} {artScale} />{/if}
 			{:else}
@@ -910,32 +910,34 @@
 		onpointerup={panEnd}
 		onpointercancel={panEnd}
 	>
-		<!-- The whole map at its own aspect ratio, so every layer pans together. -->
-		<div
-			class="absolute inset-y-0 aspect-[1440/900] h-full min-w-full"
-			style="left: {panX}%; transform: translateX(-{panX}%)"
-			bind:clientWidth={artW}
-		>
-			{#if mode === 'drawn' && Drawn}
-				{#if !desktop}<Drawn {layers} rise={false} />{/if}
-			{:else if !(!desktop && posterGone)}
-				<HeroPoster buildings />
+		<div class="absolute inset-0 isolate">
+			<!-- The whole map at its own aspect ratio, so every layer pans together. -->
+			<div
+				class="absolute inset-y-0 aspect-[1440/900] h-full min-w-full"
+				style="left: {panX}%; transform: translateX(-{panX}%)"
+				bind:clientWidth={artW}
+			>
+				{#if mode === 'drawn' && Drawn}
+					{#if !desktop}<Drawn {layers} rise={false} />{/if}
+				{:else if !(!desktop && posterGone)}
+					<HeroPoster buildings />
+				{/if}
+			</div>
+			{#if mode === 'live' && Live && !desktop}
+				<Live
+					{layers}
+					rise={false}
+					focusX={PHONE_FOCUS}
+					shift={((panX - PHONE_FOCUS) / 100) * panRange()}
+					onStatus={onLive}
+				/>
 			{/if}
-		</div>
-		{#if mode === 'live' && Live && !desktop}
-			<Live
-				{layers}
-				rise={false}
-				focusX={PHONE_FOCUS}
-				shift={((panX - PHONE_FOCUS) / 100) * panRange()}
-				onStatus={onLive}
-			/>
-		{/if}
-		<div
-			class="pointer-events-none absolute inset-y-0 aspect-[1440/900] h-full min-w-full"
-			style="left: {panX}%; transform: translateX(-{panX}%)"
-		>
-			<HeroSky birds={mode === 'drawn'} />
+			<div
+				class="pointer-events-none absolute inset-y-0 aspect-[1440/900] h-full min-w-full"
+				style="left: {panX}%; transform: translateX(-{panX}%)"
+			>
+				<HeroSky birds={mode === 'drawn'} />
+			</div>
 		</div>
 		<div class="absolute top-[100px] right-3 left-3 flex items-start justify-between gap-2">
 			<div class="glass flex gap-1 rounded-leaf p-1">

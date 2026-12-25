@@ -357,7 +357,7 @@
 
 <div
 	aria-hidden="true"
-	class="hero-live absolute inset-0 select-none {draggable
+	class="hero-live absolute inset-0 touch-pan-y select-none {draggable
 		? grabbing
 			? 'cursor-grabbing'
 			: 'cursor-grab'
