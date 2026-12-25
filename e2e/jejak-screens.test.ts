@@ -17,7 +17,7 @@ test('Jejak map draws the city and its 3D street life', async ({ page }) => {
 	page.on('console', (m) => {
 		if (m.type() === 'error' || m.type() === 'warning') errors.push(`${m.type()}: ${m.text()}`);
 	});
-	await page.setViewportSize({ width: 1440, height: 810 });
+	await page.setViewportSize({ width: 1280, height: 720 });
 	await page.goto('/world?jejakdebug=1', { waitUntil: 'domcontentloaded' });
 
 	// the map and its 3D objects layer are up
@@ -30,8 +30,17 @@ test('Jejak map draws the city and its 3D street life', async ({ page }) => {
 		undefined,
 		{ timeout: 120_000 }
 	);
+	const early = await page.evaluate(() =>
+		(
+			window as unknown as { __jejak: { map: { getStyle(): { layers: { id: string }[] } } } }
+		).__jejak.map
+			.getStyle()
+			.layers.map((l) => l.id)
+			.filter((id) => /city|towers|traffic|road-/.test(id))
+	);
+	writeFileSync(`${OUT}/early.json`, JSON.stringify({ early, errors }, null, 2));
 	await page.waitForTimeout(4000);
-	await page.screenshot({ path: `${OUT}/1-arrival.png` });
+	await page.screenshot({ path: `${OUT}/1-arrival.jpg`, type: 'jpeg', quality: 55 });
 
 	const stats = await page.evaluate(() => {
 		const j = (
@@ -59,9 +68,9 @@ test('Jejak map draws the city and its 3D street life', async ({ page }) => {
 
 	// the flythrough on Sudirman
 	await page.waitForTimeout(12_000);
-	await page.screenshot({ path: `${OUT}/2-tour.png` });
+	await page.screenshot({ path: `${OUT}/2-tour.jpg`, type: 'jpeg', quality: 55 });
 	await page.waitForTimeout(12_000);
-	await page.screenshot({ path: `${OUT}/3-tour.png` });
+	await page.screenshot({ path: `${OUT}/3-tour.jpg`, type: 'jpeg', quality: 55 });
 
 	// close views: stop the tour, then look at the LRT on Rasuna Said and at Kuningan
 	const views: [string, number, number, number, number, number][] = [
@@ -84,7 +93,7 @@ test('Jejak map draws the city and its 3D street life', async ({ page }) => {
 			[lon, lat, zoom, pitch, bearing]
 		);
 		await page.waitForTimeout(7000);
-		await page.screenshot({ path: `${OUT}/${name}.png` });
+		await page.screenshot({ path: `${OUT}/${name}.jpg`, type: 'jpeg', quality: 55 });
 	}
 
 	const fps = await page.evaluate(
