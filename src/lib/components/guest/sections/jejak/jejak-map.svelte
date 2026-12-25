@@ -144,6 +144,8 @@
 	let travelled = 0;
 	let tourTime = 0;
 	let roadsLoading: Promise<JejakRoad[]> = Promise.resolve([]);
+	/** the planned 3D street life, for ?jejakdebug */
+	let debugEco: unknown = null;
 
 	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const css = (name: string, fallback: string) =>
@@ -875,6 +877,7 @@
 		]);
 		if (map !== m || m.getLayer('city-3d-objects')) return;
 		const eco = planEcosystem(roads, buildings, centre, features);
+		debugEco = eco;
 		m.addLayer(
 			createCity3dLayer('city-3d-objects', eco, traffic, centre, {
 				minZoom: 14
@@ -1042,6 +1045,9 @@
 					map: m,
 					get route() {
 						return route;
+					},
+					get ecosystem() {
+						return debugEco;
 					}
 				};
 		})();
