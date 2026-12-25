@@ -145,50 +145,27 @@ it('looks at the loading screen', { timeout: 900_000 }, async () => {
 		await visit(name, `${LOCAL}/robots.txt`, false, async (p) => {
 			await p.setViewportSize({ width: w, height: h });
 			if (dark) await p.emulateMedia({ colorScheme: 'dark' });
-			// page time is stepped by hand, so slow software WebGL gets the time it needs
-			await p.clock.install();
+			// page time only moves when told to, so slow software WebGL gets the time it needs
+			await p.clock.install({ time: 1_798_000_000_000 });
+			await p.clock.pauseAt(1_798_000_001_000);
 			await p.goto(`${LOCAL}/?intro=1`, { waitUntil: 'load' });
-			if (dark) await p.evaluate(() => document.documentElement.classList.add('dark'));
 			await p.waitForTimeout(1500);
-			await shot(p, `${name}-0`);
-			let up = -1;
-			for (let i = 1, n = 1; i <= 110; i++) {
-				await p.clock.runFor(50);
-				await p.waitForTimeout(up < 0 ? 120 : 40);
+			for (let i = 0, wait = 0; i <= 52; i++) {
 				const s = await p.evaluate(() => [
 					document.documentElement.className,
 					!!document.querySelector('.hero-live canvas'),
-					document.querySelector('.sheet')?.className ?? 'gone'
+					document.querySelector('.sheet')?.className.replace(/svelte-\S+/, '') ?? 'gone',
+					[...document.querySelectorAll<HTMLElement>('.bar span[style]')]
+						.map((e) => e.style.transform.slice(7, 12))
+						.join()
 				]);
-				if (up < 0 && s[1]) {
-					up = i;
-					say(`T ${name} map mounted at ${i * 50}ms`);
+				if ([6, 14, 20, 26, 28, 30, 32, 34, 36, 38, 40, 43, 52].includes(i)) {
+					say(`S ${name}-${i} ${JSON.stringify(s)}`);
+					await shot(p, `${name}-${i}`);
 				}
-				if ([8, 18, 30, 40, 50, 58, 64, 68, 72, 80, 110].includes(i)) {
-					say(`S ${name}-${n} ${i * 50}ms ${JSON.stringify(s)}`);
-					await shot(p, `${name}-${n++}`);
-				}
+				await p.clock.runFor(100);
+				await p.waitForTimeout(s[1] && wait++ < 14 ? 900 : 150);
 			}
 		});
-	await visit('real', `${LOCAL}/?intro=1`, false, async (p) => {
-		const t = Date.now();
-		await p.waitForFunction(() => !document.querySelector('.sheet'), null, { timeout: 60_000 });
-		say(`T real sheet gone +${Date.now() - t}ms`);
-		await p.waitForTimeout(12000);
-		await shot(p, 'real');
-		const js = await p.evaluate(() =>
-			(performance.getEntriesByType('resource') as PerformanceResourceTiming[])
-				.filter((e) => e.encodedBodySize > 15000)
-				.map(
-					(e) =>
-						`${e.name.split('/').pop()}:${Math.round(e.encodedBodySize / 1024)}/${Math.round(e.decodedBodySize / 1024)}@${Math.round(e.startTime)}`
-				)
-		);
-		say(`JS ${js.join(' ')}`);
-	});
-	await visit('phone', LOCAL, true, async (p) => {
-		await ready(p, 'phone');
-		await shot(p, 'phone');
-	});
 	expect(true).toBe(true);
 });
