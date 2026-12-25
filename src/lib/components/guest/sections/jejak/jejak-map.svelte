@@ -20,7 +20,7 @@
 	import type { Footprint, JejakBuilding, JejakRoad } from '#lib/types.js';
 	import { JEJAK_BOUNDS } from '#lib/config/jejak.js';
 	import { pathAlongRoads, removeLoops, resample, metres } from './road-path.js';
-	import { createTrafficLayer } from './traffic.js';
+	import { createTraffic, createTrafficLayer, type Traffic } from './traffic.js';
 	import {
 		LANDMARKS,
 		LANDMARK_ICONS,
@@ -306,13 +306,61 @@
 		}
 	}
 
+	/** The map normally stays over Setiabudi; these are its limits. */
+	const AREA_PAD = 0.06;
+	const AREA_MIN_ZOOM = 11.5;
+	const areaBounds = (): [[number, number], [number, number]] => [
+		[JEJAK_BOUNDS.west - AREA_PAD, JEJAK_BOUNDS.south - AREA_PAD],
+		[JEJAK_BOUNDS.east + AREA_PAD, JEJAK_BOUNDS.north + AREA_PAD]
+	];
+	const inArea = (lon: number, lat: number) => {
+		const [[w, s], [e, n]] = areaBounds();
+		return lon >= w && lon <= e && lat >= s && lat <= n;
+	};
+	/** true while the map is let out of Setiabudi to show a note left elsewhere */
+	let leftArea = false;
+
 	/** Fly to a point (a note or a place) and stop the orbit. */
 	export function flyTo(lon: number, lat: number, range = 520) {
 		if (!map) return;
 		pauseOrbit();
 		// a range in metres, as the old globe took it, to a zoom level
 		const zoom = Math.max(14, Math.min(18, 16.6 - Math.log2(range / 520)));
-		map.flyTo({ center: [lon, lat], zoom, pitch: 55, duration: 1400 });
+		// Notes left before the guestbook moved to Setiabudi can be anywhere (most are
+		// in Purwakarta): lift the area's limits so the camera can reach them.
+		const far = !inArea(lon, lat);
+		if (far && !leftArea) {
+			map.setMaxBounds(null);
+			map.setMinZoom(4);
+			leftArea = true;
+		}
+		map.flyTo({
+			center: [lon, lat],
+			zoom,
+			pitch: 55,
+			duration: far ? 4000 : 1400,
+			essential: true
+		});
+	}
+
+	/** Back over Setiabudi after showing a note elsewhere, with the limits put back. */
+	function returnToArea() {
+		if (!map || !leftArea) return;
+		const m = map;
+		m.flyTo({
+			center: [JEJAK_CENTER.lon, JEJAK_CENTER.lat],
+			zoom: HOME_ZOOM,
+			pitch: HOME_PITCH,
+			duration: reducedMotion() ? 0 : 4000,
+			essential: true
+		});
+		m.once('moveend', () => {
+			if (!leftArea || selectedId) return;
+			m.setMinZoom(AREA_MIN_ZOOM);
+			m.setMaxBounds(areaBounds());
+			leftArea = false;
+			scheduleResume();
+		});
 	}
 
 	/**
@@ -389,6 +437,7 @@
 		if (!ready) return;
 		const f = selectedId ? footprints.find((x) => x.id === selectedId) : null;
 		if (f) flyTo(f.lon, f.lat);
+		else if (leftArea && !placing) returnToArea();
 	});
 	$effect(() => {
 		if (placing && ready) pauseOrbit();
@@ -706,15 +755,42 @@
 	}
 
 	/** Car lights on the main roads, drawn on the GPU (see traffic.ts). */
-	function addTraffic(m: MlMap, roads: JejakRoad[]) {
-		if (!roads.length || m.getLayer('traffic')) return;
+	function addTraffic(m: MlMap, traffic: Traffic) {
+		if (m.getLayer('traffic')) return;
 		const still = reducedMotion();
 		m.addLayer(
-			createTrafficLayer('traffic', roads, [JEJAK_CENTER.lon, JEJAK_CENTER.lat], {
+			createTrafficLayer('traffic', traffic, [JEJAK_CENTER.lon, JEJAK_CENTER.lat], {
 				still: () => still || document.hidden,
 				minZoom: 14
 			}) as unknown as CustomLayerInterface,
 			'city-3d'
+		);
+	}
+
+	/**
+	 * Trees, street lamps and car bodies in real 3D (three.js, see
+	 * city3d-layer.ts), above the extruded buildings so they hide behind them.
+	 * three.js is only downloaded once the map is up.
+	 */
+	async function addCity3d(
+		m: MlMap,
+		roads: JejakRoad[],
+		buildings: JejakBuilding[],
+		traffic: Traffic | null
+	) {
+		if (!roads.length || m.getLayer('city-3d-objects')) return;
+		const centre: [number, number] = [JEJAK_CENTER.lon, JEJAK_CENTER.lat];
+		const [{ planEcosystem }, { createCity3dLayer }] = await Promise.all([
+			import('./ecosystem3d.js'),
+			import('./city3d-layer.js')
+		]);
+		if (map !== m || m.getLayer('city-3d-objects')) return;
+		const eco = planEcosystem(roads, buildings, centre);
+		m.addLayer(
+			createCity3dLayer('city-3d-objects', eco, traffic, centre, {
+				minZoom: 14
+			}) as unknown as CustomLayerInterface,
+			labelsStart(m)
 		);
 	}
 
@@ -755,7 +831,6 @@
 			}
 			if (destroyed) return;
 			const still = reducedMotion();
-			const pad = 0.02;
 			try {
 				map = new ml.Map({
 					container,
@@ -765,12 +840,9 @@
 					pitch: still ? HOME_PITCH : 30,
 					bearing: 20,
 					maxPitch: 80,
-					minZoom: 11.5,
+					minZoom: AREA_MIN_ZOOM,
 					maxZoom: 19,
-					maxBounds: [
-						[JEJAK_BOUNDS.west - pad * 3, JEJAK_BOUNDS.south - pad * 3],
-						[JEJAK_BOUNDS.east + pad * 3, JEJAK_BOUNDS.north + pad * 3]
-					],
+					maxBounds: areaBounds(),
 					attributionControl: { compact: true },
 					canvasContextAttributes: { antialias: true },
 					fadeDuration: 0
@@ -787,8 +859,11 @@
 			void buildingsLoading.then((b) => {
 				if (!destroyed && map === m) addTowers(m, b);
 			});
-			void roadsLoading.then((r) => {
-				if (!destroyed && map === m) addTraffic(m, r);
+			void Promise.all([roadsLoading, buildingsLoading]).then(([r, b]) => {
+				if (destroyed || map !== m || !r.length) return;
+				const traffic = createTraffic(r, [JEJAK_CENTER.lon, JEJAK_CENTER.lat]);
+				addTraffic(m, traffic);
+				void addCity3d(m, r, b, traffic).catch((e) => console.warn('Jejak 3D:', e));
 			});
 			ready = true;
 			syncNotes();

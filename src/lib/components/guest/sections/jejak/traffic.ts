@@ -177,7 +177,7 @@ interface MapLike {
 }
 
 /** Centre of the local metre frame, as Web Mercator (0..1) and mercator units per metre. */
-function mercatorFrame(centre: LonLat) {
+export function mercatorFrame(centre: LonLat) {
 	const lat = (centre[1] * Math.PI) / 180;
 	const x = (centre[0] + 180) / 360;
 	const y = (1 - Math.log(Math.tan(Math.PI / 4 + lat / 2)) / Math.PI) / 2;
@@ -193,11 +193,10 @@ function mercatorFrame(centre: LonLat) {
  */
 export function createTrafficLayer(
 	id: string,
-	roads: JejakRoad[],
+	traffic: Traffic,
 	centre: LonLat,
 	opts: { still: () => boolean; minZoom: number }
 ) {
-	const traffic = createTraffic(roads, centre);
 	const frame = mercatorFrame(centre);
 	let map: MapLike | null = null;
 	let program: WebGLProgram | null = null;
