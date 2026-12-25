@@ -40,7 +40,11 @@ interface Car {
 	v: number;
 	/** metres to the left of the line, in the car's direction */
 	side: number;
+	kind: VehicleKind;
 }
+
+/** Jakarta's mix: mostly cars and motorbikes, TransJakarta buses on the main roads */
+export type VehicleKind = 'car' | 'moto' | 'bus';
 
 function pointAt(line: Line, s: number): { p: LonLat; dir: [number, number] } {
 	const { g, along } = line;
@@ -81,11 +85,17 @@ export function planTraffic(roads: JejakRoad[], seed = 2026): Car[] {
 			const n = Math.round((line.length / 1000) * PER_KM[road.k] * scale * (0.7 + rand() * 0.6));
 			for (let i = 0; i < n; i++) {
 				const lane = Math.floor(rand() * 2);
+				const roll = rand();
+				const busRoad = road.k === 'trunk' || road.k === 'primary';
+				const kind: VehicleKind = busRoad && roll < 0.08 ? 'bus' : roll < 0.42 ? 'moto' : 'car';
 				cars.push({
 					line,
 					s: rand() * line.length,
-					v: dir * (7 + rand() * 9),
-					side: road.o ? (lane - 0.5) * 3.2 : 1.8 + lane * 3.2
+					v: dir * (kind === 'bus' ? 8 + rand() * 3 : 7 + rand() * 9),
+					// buses keep to the busway on the inside (right) of the carriageway
+					side:
+						kind === 'bus' ? (road.o ? -2.2 : 1.6) : road.o ? (lane - 0.5) * 3.2 : 1.8 + lane * 3.2,
+					kind
 				});
 			}
 		}
@@ -101,6 +111,7 @@ export interface Streak {
 	/** unit vector of the direction of travel */
 	dx: number;
 	dy: number;
+	kind: VehicleKind;
 }
 
 export interface Traffic {
@@ -133,7 +144,8 @@ export function createTraffic(roads: JejakRoad[], centre: LonLat): Traffic {
 					x: (p[0] - centre[0]) * kx - dy * c.side,
 					y: (p[1] - centre[1]) * ky + dx * c.side,
 					dx,
-					dy
+					dy,
+					kind: c.kind
 				};
 			});
 		}
@@ -263,10 +275,12 @@ export function createTrafficLayer(
 			const fy = Math.cos(b);
 			for (const c of streaks) {
 				const h = c.dx * fx + c.dy * fy < 0 ? 1 : 0;
-				const nx = -c.dy * w;
-				const ny = c.dx * w;
-				const bx = c.x - c.dx * len;
-				const by = c.y - c.dy * len;
+				// a motorbike has one small light, a bus a wide one
+				const k = c.kind === 'moto' ? 0.5 : c.kind === 'bus' ? 1.25 : 1;
+				const nx = -c.dy * w * k;
+				const ny = c.dx * w * k;
+				const bx = c.x - c.dx * len * (c.kind === 'moto' ? 0.7 : 1);
+				const by = c.y - c.dy * len * (c.kind === 'moto' ? 0.7 : 1);
 				put(c.x + nx, c.y + ny, 0, -1, h);
 				put(c.x - nx, c.y - ny, 0, 1, h);
 				put(bx + nx, by + ny, 1, -1, h);

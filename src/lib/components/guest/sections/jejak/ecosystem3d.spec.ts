@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JejakBuilding, JejakRoad } from '#lib/types.js';
-import { frame, planEcosystem } from './ecosystem3d.js';
+import { frame, joinTracks, planEcosystem, trackAt, VIADUCT_HEIGHT } from './ecosystem3d.js';
 
 const centre: [number, number] = [106.82, -6.205];
 // a 1.1 km north-south trunk road through the centre
@@ -50,5 +50,67 @@ describe('ecosystem3d', () => {
 		const b = planEcosystem(roads, [], centre);
 		expect(a.lamps.length).toBeGreaterThan(20);
 		expect(a).toEqual(b);
+	});
+
+	it('joins railway ways end to end, raised where the line is a viaduct', () => {
+		const { toLocal } = frame(centre);
+		const tracks = joinTracks(
+			{
+				parks: [],
+				rails: [
+					{
+						k: 'light_rail',
+						el: true,
+						g: [
+							[106.83, -6.2],
+							[106.83, -6.205]
+						]
+					},
+					{
+						k: 'light_rail',
+						el: true,
+						g: [
+							[106.83, -6.21],
+							[106.83, -6.205]
+						]
+					},
+					{
+						k: 'rail',
+						el: false,
+						g: [
+							[106.84, -6.2],
+							[106.84, -6.21]
+						]
+					}
+				]
+			},
+			toLocal
+		);
+		expect(tracks).toHaveLength(2);
+		const lrt = tracks.find((t) => t.kind === 'light_rail')!;
+		expect(lrt.length).toBeGreaterThan(1000);
+		expect(trackAt(lrt, lrt.length / 2).z).toBe(VIADUCT_HEIGHT);
+		expect(trackAt(tracks.find((t) => t.kind === 'rail')!, 100).z).toBe(0);
+	});
+
+	it('grows trees inside parks and puts red lights on towers of 100 m and up', () => {
+		const park: [number, number][] = [
+			[106.83, -6.22],
+			[106.832, -6.22],
+			[106.832, -6.222],
+			[106.83, -6.222],
+			[106.83, -6.22]
+		];
+		const eco = planEcosystem(roads, [tower, { ...tower, h: 60 }], centre, {
+			parks: [park],
+			rails: []
+		});
+		const { toLocal } = frame(centre);
+		const [px0, py0] = toLocal([106.83, -6.222]);
+		const [px1, py1] = toLocal([106.832, -6.22]);
+		const inPark = eco.trees.filter((t) => t.x > px0 && t.x < px1 && t.y > py0 && t.y < py1);
+		expect(inPark.length).toBeGreaterThan(20);
+		expect(eco.roofLights).toHaveLength(1);
+		expect(eco.roofLights[0].z).toBeGreaterThan(120);
 	});
 });

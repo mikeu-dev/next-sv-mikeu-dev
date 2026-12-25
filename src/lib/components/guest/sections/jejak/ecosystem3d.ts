@@ -5,7 +5,7 @@
  * three.js layer (city3d-layer.ts) turns it into instanced 3D models.
  * Procedural but fixed: the same seed gives the same street on every visit.
  */
-import type { JejakBuilding, JejakRoad } from '#lib/types.js';
+import type { JejakBuilding, JejakFeatures, JejakRoad } from '#lib/types.js';
 import { rng } from './traffic.js';
 
 type LonLat = [number, number];
@@ -143,15 +143,121 @@ function* walk(line: Vec2[], step: number, start = 0) {
 	}
 }
 
+/** A railway as one continuous line, with the height of the track at each point. */
+export interface Track {
+	kind: 'light_rail' | 'rail';
+	/** points in metres, z = height of the rails */
+	pts: [number, number, number][];
+	/** distance along the track at each point */
+	along: number[];
+	length: number;
+}
+
+/** A red aviation light on the roof of a tall tower. */
+export interface RoofLight {
+	x: number;
+	y: number;
+	z: number;
+	/** 0..1, so the towers don't blink in step */
+	phase: number;
+}
+
 export interface Ecosystem {
 	trees: Tree[];
 	lamps: Lamp[];
+	tracks: Track[];
+	roofLights: RoofLight[];
+}
+
+/** height of an elevated track (LRT Jabodebek runs on a viaduct) */
+export const VIADUCT_HEIGHT = 14;
+
+/** Joins railway ways that meet end to end into long tracks. */
+export function joinTracks(features: JejakFeatures, toLocal: (p: LonLat) => Vec2): Track[] {
+	type Way = { kind: 'light_rail' | 'rail'; g: LonLat[]; el: boolean; used: boolean };
+	const ways: Way[] = features.rails.map((r) => ({ kind: r.k, g: r.g, el: r.el, used: false }));
+	const key = (p: LonLat) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`;
+	const ends = new Map<string, Way[]>();
+	for (const w of ways)
+		for (const p of [w.g[0], w.g[w.g.length - 1]]) {
+			const k = key(p);
+			const list = ends.get(k);
+			if (list) list.push(w);
+			else ends.set(k, [w]);
+		}
+	const next = (at: LonLat, kind: Way['kind']) =>
+		(ends.get(key(at)) ?? []).find((w) => !w.used && w.kind === kind);
+	const tracks: Track[] = [];
+	for (const start of ways) {
+		if (start.used) continue;
+		start.used = true;
+		// points with their elevation flag
+		let line: { p: LonLat; el: boolean }[] = start.g.map((p) => ({ p, el: start.el }));
+		const grow = (forward: boolean) => {
+			for (;;) {
+				const tip = forward ? line[line.length - 1].p : line[0].p;
+				const w = next(tip, start.kind);
+				if (!w) return;
+				w.used = true;
+				let g = w.g;
+				const tipKey = key(tip);
+				if (forward ? key(g[0]) !== tipKey : key(g[g.length - 1]) !== tipKey) g = [...g].reverse();
+				const add = g.map((p) => ({ p, el: w.el }));
+				line = forward ? [...line, ...add.slice(1)] : [...add.slice(0, -1), ...line];
+			}
+		};
+		grow(true);
+		grow(false);
+		const pts = line.map(({ p, el }) => {
+			const [x, y] = toLocal(p);
+			return [x, y, el ? VIADUCT_HEIGHT : 0] as [number, number, number];
+		});
+		const along = [0];
+		for (let i = 1; i < pts.length; i++)
+			along.push(along[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+		const length = along[along.length - 1];
+		if (length > 150) tracks.push({ kind: start.kind, pts, along, length });
+	}
+	return tracks;
+}
+
+/** Point and heading on a track `s` metres from its start. */
+export function trackAt(t: Track, s: number) {
+	const { pts, along } = t;
+	s = Math.max(0, Math.min(t.length, s));
+	let lo = 0;
+	let hi = pts.length - 1;
+	while (hi - lo > 1) {
+		const mid = (lo + hi) >> 1;
+		if (along[mid] <= s) lo = mid;
+		else hi = mid;
+	}
+	const k = (s - along[lo]) / Math.max(1e-6, along[hi] - along[lo]);
+	const a = pts[lo];
+	const b = pts[hi];
+	return {
+		x: a[0] + (b[0] - a[0]) * k,
+		y: a[1] + (b[1] - a[1]) * k,
+		z: a[2] + (b[2] - a[2]) * k,
+		heading: Math.atan2(b[1] - a[1], b[0] - a[0])
+	};
+}
+
+function pointInRing(x: number, y: number, ring: Vec2[]) {
+	let inside = false;
+	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+		const [xi, yi] = ring[i];
+		const [xj, yj] = ring[j];
+		if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+	}
+	return inside;
 }
 
 export function planEcosystem(
 	roads: JejakRoad[],
 	buildings: JejakBuilding[],
 	centre: LonLat,
+	features: JejakFeatures = { parks: [], rails: [] },
 	seed = 2026
 ): Ecosystem {
 	const rand = rng(seed);
@@ -216,5 +322,63 @@ export function planEcosystem(
 			}
 		}
 	}
-	return { trees, lamps };
+	// Parks, gardens and cemeteries: trees scattered through them
+	const railGrid = new PointGrid(12);
+	const tracks = joinTracks(features, toLocal);
+	for (const t of tracks)
+		for (const p of walk(
+			t.pts.map((q) => [q[0], q[1]] as Vec2),
+			6
+		))
+			railGrid.add([p.x, p.y]);
+	for (const park of features.parks) {
+		const ring = park.map(toLocal);
+		let x0 = Infinity,
+			y0 = Infinity,
+			x1 = -Infinity,
+			y1 = -Infinity;
+		for (const [x, y] of ring) {
+			x0 = Math.min(x0, x);
+			y0 = Math.min(y0, y);
+			x1 = Math.max(x1, x);
+			y1 = Math.max(y1, y);
+		}
+		const area = (x1 - x0) * (y1 - y0);
+		if (area < 150) continue;
+		const tries = Math.min(400, Math.round(area / 90));
+		for (let i = 0; i < tries && trees.length < MAX_TREES + 3000; i++) {
+			const x = x0 + rand() * (x1 - x0);
+			const y = y0 + rand() * (y1 - y0);
+			if (!pointInRing(x, y, ring)) continue;
+			if (onRoad(x, y) || inBuilding(x, y) || railGrid.near(x, y, 6) || treeGrid.near(x, y, 6))
+				continue;
+			treeGrid.add([x, y]);
+			const h = 6 + rand() * 9;
+			trees.push({
+				x,
+				y,
+				h,
+				r: h * (0.3 + rand() * 0.16),
+				rot: rand() * Math.PI * 2,
+				tint: rand()
+			});
+		}
+	}
+
+	// Red aviation lights on the roofs of the towers of 100 m and up
+	const roofLights: RoofLight[] = [];
+	for (const b of buildings) {
+		if (b.h < 100) continue;
+		const ring = b.g.map(toLocal);
+		let cx = 0;
+		let cy = 0;
+		for (const [x, y] of ring.slice(0, -1)) {
+			cx += x;
+			cy += y;
+		}
+		const n = Math.max(1, ring.length - 1);
+		roofLights.push({ x: cx / n, y: cy / n, z: b.h + 2.5, phase: rand() });
+	}
+
+	return { trees, lamps, tracks, roofLights };
 }
