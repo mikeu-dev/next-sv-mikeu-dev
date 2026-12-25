@@ -4,12 +4,11 @@
 	import type { Footprint } from '#lib/types.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { PUBLIC_CESIUM_ION_TOKEN } from '$app/env/public';
 	import SEO from '#lib/components/seo/seo.svelte';
 	import TrakteerSupport from '#lib/components/guest/support/trakteer-support.svelte';
 	import JejakGlobe, {
 		type GlobeStatus
-	} from '#lib/components/guest/sections/jejak/jejak-globe.svelte';
+	} from '#lib/components/guest/sections/jejak/jejak-map.svelte';
 	import { formatCoords } from '#lib/components/guest/sections/jejak/landmarks.js';
 	import { JEJAK_MESSAGE_MAX, inJejakBounds } from '#lib/config/jejak.js';
 
@@ -28,6 +27,7 @@
 	let placing = $state(false);
 	let draft = $state<{ lon: number; lat: number } | null>(null);
 	let selectedId = $state<string | null>(null);
+	let touring = $state(false);
 	let globe = $state<ReturnType<typeof JejakGlobe>>();
 	let selected = $derived(footprints.find((f) => f.id === selectedId) ?? null);
 
@@ -156,7 +156,6 @@
 				bind:this={globe}
 				{footprints}
 				{locale}
-				token={PUBLIC_CESIUM_ION_TOKEN}
 				label={m.jejak_map_label()}
 				{dateFmt}
 				{cover}
@@ -166,6 +165,7 @@
 				{onPick}
 				onSelect={(id) => (selectedId = id)}
 				onStatus={(s) => (status = s)}
+				onTour={(t) => (touring = t)}
 			/>
 		{/if}
 
@@ -283,14 +283,25 @@
 						>
 					</div>
 				{:else}
-					<button
-						type="button"
-						onclick={startPlacing}
-						disabled={!mapUsable}
-						class="btn-pill-solid min-h-12 self-start px-6 text-[15px] disabled:opacity-50"
-					>
-						{m.jejak_leave()}
-					</button>
+					<div class="flex flex-wrap gap-2">
+						<button
+							type="button"
+							onclick={startPlacing}
+							disabled={!mapUsable}
+							class="btn-pill-solid min-h-12 px-6 text-[15px] disabled:opacity-50"
+						>
+							{m.jejak_leave()}
+						</button>
+						<button
+							type="button"
+							onclick={() => (touring ? globe?.stopTour() : globe?.startTour())}
+							disabled={!mapUsable}
+							aria-pressed={touring}
+							class="btn-pill-line min-h-12 px-5 text-[15px] disabled:opacity-50"
+						>
+							{touring ? m.jejak_tour_stop() : m.jejak_tour_start()}
+						</button>
+					</div>
 				{/if}
 
 				{#if feedback}
