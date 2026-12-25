@@ -2,9 +2,15 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { localizeHref } from '#lib/paraglide/runtime.js';
 	import { PUBLIC_CONTACT_EMAIL } from '$app/env/public';
-	import HeroMap, { type LayerKey } from './hero-map.svelte';
-	import scene from './hero-scene.json';
 	import { onMount } from 'svelte';
+	import type HeroMap from './hero-map.svelte';
+	import type { LayerKey } from './hero-map.svelte';
+	import HeroPoster from './hero-poster.svelte';
+	import HeroSky from './hero-sky.svelte';
+	import type HeroLive from './live/hero-live.svelte';
+	import { VIEW } from './live/camera.js';
+	import { canRunLiveHero } from './live/capable.js';
+	import { v as artVersion } from './hero-scene.json';
 	import { H, heroLayout, introPills } from './hero-shapes.js';
 	import { loadMotion, motionReady } from '#lib/motion/motion.js';
 	import { playHeroIntro } from '#lib/motion/hero-intro.js';
@@ -18,10 +24,77 @@
 		buffer: true,
 		poly: true
 	});
+	// --- Which map -----------------------------------------------------------
+	// The server sends a still picture of the ground (hero-poster). In the
+	// browser the live MapLibre map takes over, or, where that can't run well,
+	// the drawn and animated one. Both are fetched only when they are used, and
+	// only for the layout on screen (desktop or phone).
+	let mode = $state<'poster' | 'live' | 'drawn'>('poster');
+	let Live = $state<typeof HeroLive | null>(null);
+	let Drawn = $state<typeof HeroMap | null>(null);
+	let live = $state<ReturnType<typeof HeroLive> | null>(null);
+	let desktop = $state(true);
+	/** the live map has drawn its first frame / and the still under it can go */
+	let liveUp = $state(false);
+	let posterGone = $state(false);
+	function draw() {
+		mode = 'drawn';
+		liveUp = posterGone = false;
+		import('./hero-map.svelte').then((c) => (Drawn = c.default));
+	}
+	function onLive(s: 'ready' | 'failed') {
+		if (s === 'failed') return draw();
+		liveUp = true;
+		setTimeout(() => (posterGone = liveUp), 700);
+	}
+	onMount(() => {
+		const wide = matchMedia('(min-width: 1024px)');
+		desktop = wide.matches;
+		const onWidth = () => {
+			// the other layout's map starts from its own still
+			liveUp = posterGone = false;
+			desktop = wide.matches;
+		};
+		wide.addEventListener('change', onWidth);
+		const off = () => wide.removeEventListener('change', onWidth);
+		if (!canRunLiveHero()) {
+			draw();
+			return off;
+		}
+		let gone = false;
+		const start = () => {
+			if (gone) return;
+			import('./live/hero-live.svelte').then(
+				(c) => {
+					if (gone) return;
+					Live = c.default;
+					mode = 'live';
+				},
+				() => !gone && draw()
+			);
+		};
+		// The intro is a loading screen, so load at once behind it. Otherwise let
+		// the page finish first: the map is an upgrade, not the first paint.
+		if (document.documentElement.classList.contains('intro')) start();
+		else {
+			const idle = () =>
+				'requestIdleCallback' in window
+					? requestIdleCallback(start, { timeout: 1500 })
+					: setTimeout(start, 200);
+			if (document.readyState === 'complete') idle();
+			else window.addEventListener('load', idle, { once: true });
+		}
+		return () => {
+			gone = true;
+			off();
+		};
+	});
+
 	// --- Phone map pan ---------------------------------------------------------
 	// On phones the map is wider than the screen. A sideways drag pans it, held
 	// between its left and right edges; an up-and-down swipe still scrolls the page.
-	let panX = $state(72); // % like object-position x: 0 = left edge, 100 = right edge
+	const PHONE_FOCUS = 72;
+	let panX = $state(PHONE_FOCUS); // % like object-position x: 0 = left edge, 100 = right edge
 	let panned = $state(false);
 	let boxW = $state(0);
 	let artW = $state(0);
@@ -100,13 +173,9 @@
 	// (src/lib/motion/hero-intro.ts); the CSS delays remain the fallback.
 	const INTRO_MIN_MS = 2400;
 	const INTRO_MAX_MS = 6000;
-	const MAP_IMAGES = [
-		`/images/map/hero-shadows.svg?v=${scene.v}`,
-		`/images/map/hero-buildings-1.svg?v=${scene.v}`,
-		`/images/map/hero-buildings-2.svg?v=${scene.v}`,
-		`/images/map/hero-buildings-3.svg?v=${scene.v}`,
-		`/images/map/hero-buildings-4.svg?v=${scene.v}`
-	];
+	const MAP_IMAGES = ['shadows', 'buildings-1', 'buildings-2', 'buildings-3', 'buildings-4'].map(
+		(l) => `/images/map/hero-${l}.svg?v=${artVersion}`
+	);
 	let introProgress = $state(0);
 	let introLoaded = $state(false);
 	let introEase = $derived(1 - (1 - introProgress) ** 2);
@@ -125,12 +194,17 @@
 		// Fetch GSAP now so the reveal can be choreographed when loading ends.
 		loadMotion().catch(() => {});
 
+		// The drawn map waits for its pictures, the live one for its first frame.
 		let loaded = 0;
-		for (const src of MAP_IMAGES) {
-			const img = new Image();
-			img.onload = img.onerror = () => loaded++;
-			img.src = src;
-		}
+		let asked = false;
+		const askImages = () => {
+			asked = true;
+			for (const src of MAP_IMAGES) {
+				const img = new Image();
+				img.onload = img.onerror = () => loaded++;
+				img.src = src;
+			}
+		};
 
 		const start = performance.now();
 		let raf = 0;
@@ -177,8 +251,9 @@
 		const tick = (now: number) => {
 			const t = Math.max(0, now - start);
 			const byTime = Math.min(1, t / INTRO_MIN_MS);
-			const byLoad = loaded / MAP_IMAGES.length;
-			// time drives the bar; it waits at 90% for images that are still loading
+			if (mode === 'drawn' && !asked) askImages();
+			const byLoad = mode === 'drawn' ? loaded / MAP_IMAGES.length : liveUp ? 1 : 0;
+			// time drives the bar; it waits at 90% for a map that is still loading
 			introProgress = t > INTRO_MAX_MS ? 1 : Math.min(byTime, Math.max(byLoad, 0.9));
 			if (introProgress >= 1 && !introLoaded) {
 				introLoaded = true;
@@ -200,15 +275,18 @@
 
 	// --- Map controls --------------------------------------------------------
 	let zoom = $state(16);
-	let bearing = $state(scene.camera.bearing);
-	const PITCH = `${scene.camera.pitch}°`;
+	let bearing = $state(VIEW.bearing);
+	const PITCH = `${VIEW.pitch}°`;
+	/** the scale bar; the live map measures its own */
+	let bar = $state({ metres: 50, width: 45 });
 	let artScale = $derived(1 + (zoom - 16) * 0.12);
 
 	// --- Cursor readout ------------------------------------------------------
 	let mx = $state(0.62);
 	let my = $state(0.46);
-	let lat = $derived((6.548 + my * 0.018).toFixed(4) + '° S');
-	let lon = $derived((107.432 + mx * 0.024).toFixed(4) + '° E');
+	let at = $state({ lat: -6.5563, lon: 107.4469 });
+	let lat = $derived(`${Math.abs(at.lat).toFixed(4)}° ${at.lat < 0 ? 'S' : 'N'}`);
+	let lon = $derived(at.lon.toFixed(4) + '° E');
 	let cursorVisible = $derived(!L.overPanel(mx * width, my * H, askOpen));
 
 	function onMove(e: PointerEvent) {
@@ -216,6 +294,7 @@
 		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
 		mx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
 		my = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+		at = live?.lonLatAt(mx, my) ?? { lat: -(6.548 + my * 0.018), lon: 107.432 + mx * 0.024 };
 	}
 
 	/** Staggered reveal for the profile's lines as the panel opens/closes. */
@@ -246,7 +325,23 @@
 	<div class="intro-cam absolute inset-0" style="--cam: {(0.62 + 0.38 * introEase).toFixed(4)}">
 		<!-- GSAP camera (src/lib/motion): cursor parallax and the scroll-out push-in -->
 		<div data-hero-cam class="absolute inset-0">
-			<HeroMap {layers} {artScale} />
+			{#if mode === 'drawn' && Drawn}
+				{#if desktop}<Drawn {layers} {artScale} />{/if}
+			{:else}
+				{#if !(desktop && posterGone)}<HeroPoster />{/if}
+				{#if mode === 'live' && Live && desktop}
+					<Live
+						bind:this={live}
+						{layers}
+						{zoom}
+						{bearing}
+						draggable
+						onStatus={onLive}
+						onScale={(b) => (bar = b)}
+					/>
+				{/if}
+			{/if}
+			<HeroSky birds={mode === 'drawn'} />
 		</div>
 	</div>
 
@@ -489,11 +584,14 @@
 		aria-hidden="true"
 	>
 		<span class="flex items-center gap-2">
-			<span class="flex h-1.5 w-[70px] border-[1.5px] border-t-0 border-foreground">
+			<span
+				class="flex h-1.5 border-[1.5px] border-t-0 border-foreground"
+				style="width: {bar.width}px"
+			>
 				<span class="flex-1 border-r-[1.5px] border-foreground"></span>
 				<span class="flex-1"></span>
 			</span>
-			{Math.round(200 / 2 ** (zoom - 16))} m · Z {zoom}
+			{bar.metres} m · Z {zoom}
 		</span>
 		<span class="font-semibold text-foreground">{lat}</span>
 		<span class="font-semibold text-foreground">{lon}</span>
@@ -683,7 +781,7 @@
 		<button
 			type="button"
 			aria-label={m.gis_hero_north()}
-			onclick={() => (bearing = 0)}
+			onclick={() => (bearing = bearing ? 0 : VIEW.bearing)}
 			class="flex size-11 items-center justify-center rounded-leaf-sm bg-white/70 dark:bg-white/10"
 		>
 			<svg
@@ -818,7 +916,26 @@
 			style="left: {panX}%; transform: translateX(-{panX}%)"
 			bind:clientWidth={artW}
 		>
-			<HeroMap {layers} rise={false} />
+			{#if mode === 'drawn' && Drawn}
+				{#if !desktop}<Drawn {layers} rise={false} />{/if}
+			{:else if !(!desktop && posterGone)}
+				<HeroPoster buildings />
+			{/if}
+		</div>
+		{#if mode === 'live' && Live && !desktop}
+			<Live
+				{layers}
+				rise={false}
+				focusX={PHONE_FOCUS}
+				shift={((panX - PHONE_FOCUS) / 100) * panRange()}
+				onStatus={onLive}
+			/>
+		{/if}
+		<div
+			class="pointer-events-none absolute inset-y-0 aspect-[1440/900] h-full min-w-full"
+			style="left: {panX}%; transform: translateX(-{panX}%)"
+		>
+			<HeroSky birds={mode === 'drawn'} />
 		</div>
 		<div class="absolute top-[100px] right-3 left-3 flex items-start justify-between gap-2">
 			<div class="glass flex gap-1 rounded-leaf p-1">

@@ -5,10 +5,14 @@
 <script lang="ts">
 	import basemapSvg from '#lib/assets/scenes/hero-basemap.svg?raw';
 	import scene from './hero-scene.json';
+	import { CLOUDS } from './clouds.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	/**
+	 * The drawn version of the home hero, for visitors who do not get the live
+	 * map (live/hero-live.svelte): no WebGL, reduced motion or data saver.
+	 *
 	 * The home hero's city, seen from high between the towers at golden hour:
 	 * basemap, vector tiles that load and fade, analysis layers (buffer rings,
 	 * A→B route with a moving vehicle, a polygon being digitised), long cast
@@ -55,35 +59,6 @@
 	const { traffic, river } = scene;
 	const bk = river.boatScale;
 	const BUILDINGS = [1, 2, 3, 4];
-	// y and width in % of the frame; negative delays spread them out at load
-	const CLOUDS = [
-		{ y: 4, w: 38, dur: 80, delay: -30 },
-		{ y: 30, w: 30, dur: 105, delay: -70 },
-		{ y: 52, w: 44, dur: 125, delay: -15 },
-		{ y: 70, w: 28, dur: 95, delay: -60 }
-	];
-	const FLOCKS = [
-		{
-			d: 'M-80 330C300 250 620 380 900 280S1300 170 1540 210',
-			delay: 1,
-			birds: [
-				[0, 0, 1],
-				[-16, -10, 0.8],
-				[-18, 12, 0.85],
-				[-34, -4, 0.7],
-				[-30, 22, 0.7]
-			]
-		},
-		{
-			d: 'M1540 600C1200 520 980 610 760 520S300 450 -80 500',
-			delay: 9,
-			birds: [
-				[0, 0, 0.75],
-				[-14, 9, 0.65],
-				[-12, -9, 0.6]
-			]
-		}
-	];
 	// Labels say what the two analysis layers mean. Monospace, so the chip's
 	// width follows from the character count.
 	const chip = (x: number, y: number, text: string, delay: number) => ({
@@ -287,39 +262,13 @@
 			/>
 		{/each}
 	{/if}
-	<!-- Wind at our height: clouds and birds pass between the camera and the
-	     city, which is what makes it read as a view from above. -->
-	<div data-hero-sky class="absolute inset-0 overflow-hidden">
-		{#each CLOUDS as c, i (i)}
-			<div class="hero-drift" style="animation-duration: {c.dur}s; animation-delay: {c.delay}s">
-				<div class="hero-cloud" style="top: {c.y}%; width: {c.w}%"></div>
-			</div>
-		{/each}
-		<svg
-			viewBox="0 0 1440 900"
-			preserveAspectRatio="xMidYMid slice"
-			class="absolute inset-0 block size-full"
-		>
-			{#each FLOCKS as f, i (i)}
-				<g class="hero-flock" style="offset-path: path('{f.d}'); animation-delay: {f.delay}s">
-					{#each f.birds as [bx, by, bs], j (j)}
-						<path
-							class="hero-bird"
-							style="animation-delay: {j * 0.13}s"
-							transform="translate({bx * 1.8} {by * 1.8}) scale({bs * 1.8})"
-							d="M-7 0Q-3.5-4 0 0Q3.5-4 7 0"
-							fill="none"
-							stroke="#3F4148"
-							stroke-width="2.2"
-							stroke-linecap="round"
-						/>
-					{/each}
-				</g>
-			{/each}
-		</svg>
-	</div>
-	<!-- Golden-hour air over the buildings: sun glow, far haze, vignette. -->
-	<div class="hero-air absolute inset-0"></div>
+</div>
+<!-- Labels and pins, over the clouds that hero.svelte draws above the map. -->
+<div
+	aria-hidden="true"
+	class="pointer-events-none absolute inset-0 z-[2] transition-transform duration-700 ease-out"
+	style="transform: scale({artScale}); transform-origin: 62% 55%"
+>
 	{#if layers.route}
 		<div class="absolute inset-y-0 aspect-[1440/900] h-full min-w-full" style={crop}>
 			<svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" class="block size-full">
@@ -376,18 +325,6 @@
 </div>
 
 <style>
-	.hero-air {
-		background:
-			radial-gradient(60% 55% at 8% 0%, rgb(255 196 128 / 0.32), transparent 70%),
-			linear-gradient(to bottom, #ece6dc8c, #ece6dc1f 28%, transparent 46%),
-			radial-gradient(120% 90% at 55% 55%, transparent 58%, rgb(60 48 36 / 0.16));
-	}
-	:global(.dark) .hero-air {
-		background:
-			radial-gradient(60% 55% at 8% 0%, rgb(240 145 92 / 0.16), transparent 70%),
-			linear-gradient(to bottom, #11141799, #11141726 28%, transparent 46%),
-			radial-gradient(120% 90% at 55% 55%, transparent 55%, rgb(0 0 0 / 0.35));
-	}
 	.hero-flow {
 		animation: flow linear infinite;
 	}
@@ -405,39 +342,15 @@
 		inset: 0;
 		animation: drift linear infinite;
 	}
-	.hero-cloud,
 	.hero-cloud-shadow {
 		position: absolute;
 		left: 0;
 		aspect-ratio: 5 / 2;
-	}
-	.hero-cloud {
-		background:
-			radial-gradient(35% 45% at 30% 60%, rgb(255 255 255 / 0.85), transparent 70%),
-			radial-gradient(30% 50% at 55% 45%, rgb(255 255 255 / 0.9), transparent 70%),
-			radial-gradient(28% 40% at 75% 62%, rgb(255 252 246 / 0.8), transparent 70%),
-			radial-gradient(50% 35% at 50% 75%, rgb(255 244 228 / 0.55), transparent 75%);
-		filter: blur(4px);
-		opacity: 0.92;
-	}
-	.hero-cloud-shadow {
 		background: radial-gradient(48% 42% at 52% 60%, rgb(70 58 44 / 0.24), transparent 72%);
 		transform: translateX(14%);
 	}
-	:global(.dark) .hero-cloud {
-		opacity: 0.18;
-	}
 	:global(.dark) .hero-cloud-shadow {
 		opacity: 0.6;
-	}
-	.hero-flock {
-		offset-rotate: 0deg;
-		animation: travel 26s linear infinite;
-	}
-	.hero-bird {
-		transform-box: fill-box;
-		transform-origin: center;
-		animation: flap 0.9s ease-in-out infinite alternate;
 	}
 	@keyframes flow {
 		to {
@@ -458,11 +371,6 @@
 		}
 		to {
 			transform: translateX(105%);
-		}
-	}
-	@keyframes flap {
-		to {
-			scale: 1 0.35;
 		}
 	}
 	.map-shade {
@@ -533,12 +441,10 @@
 		}
 		.map-shade,
 		.hero-flow,
-		.hero-drift,
-		.hero-bird {
+		.hero-drift {
 			animation: none;
 		}
-		.hero-traffic,
-		.hero-flock {
+		.hero-traffic {
 			display: none;
 		}
 		.hero-boat {
