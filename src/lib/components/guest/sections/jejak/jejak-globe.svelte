@@ -16,6 +16,7 @@
 	import type { Footprint } from '#lib/types.js';
 	import { loadCesium, type CesiumNS } from './cesium-loader.js';
 	import { createEcosystem, type Ecosystem } from './ecosystem.js';
+	import { JEJAK_BOUNDS } from '#lib/config/jejak.js';
 	import { pathAlongRoads, removeLoops, resample } from './road-path.js';
 	import type { JejakRoad } from '#lib/types.js';
 	import {
@@ -24,7 +25,6 @@
 		JEJAK_CENTER,
 		ROUTE,
 		TOUR_SPEED,
-		TOUR_CLEARANCE,
 		TOUR_STREET_ALTITUDE,
 		TOUR_FALLBACK_ALTITUDE,
 		formatCoords
@@ -108,12 +108,8 @@
 	let home: CesiumNS;
 	let orbitPitch = 0;
 	let orbitRange = RANGE;
-	/** photo-textured 3D tiles (Google, via Cesium ion) are shown instead of the globe */
-	let photoreal = false;
-	/** the 3D city tileset (photo tiles or OSM buildings) */
+	/** the 3D city tileset (OSM buildings) */
 	let cityTiles: CesiumNS = null;
-	/** OSM towers drawn over the flat photo tiles (they're not the street) */
-	let towers: CesiumNS = null;
 	/** Cesium World Terrain, the trustworthy ground height under the route */
 	let worldTerrain: CesiumNS = null;
 	/** how the last route was built (shown only through the ?jejakdebug hook) */
@@ -169,8 +165,7 @@
 		if (!a || !a.grounded) {
 			let h: number | undefined = 0;
 			const carto = C.Cartographic.fromDegrees(f.lon, f.lat);
-			if (photoreal) h = viewer.scene.sampleHeight(carto);
-			else if (hasTerrain) h = viewer.scene.globe.getHeight(carto);
+			if (hasTerrain) h = viewer.scene.globe.getHeight(carto);
 			a = {
 				at: C.Cartesian3.fromDegrees(f.lon, f.lat, (h ?? groundOffset) + 2),
 				grounded: !hasTerrain || h !== undefined
@@ -329,7 +324,7 @@
 	}
 
 	/** One frame of the glide: speed up at the start, slow down near the end. */
-	// Render fewer pixels when the frame rate drops (photo city plus towers is
+	// Render fewer pixels when the frame rate drops (3D city plus traffic is
 	// heavy on a laptop GPU), and more again when there is room.
 	let fpsFrames = 0;
 	let fpsSince = 0;
@@ -367,9 +362,47 @@
 	}
 
 	/**
+	 * Ground height anywhere in the map's bounds, from a 40 x 40 grid of terrain
+	 * samples (bilinear between them). Falls back to `flat` without terrain.
+	 */
+	async function terrainGrid(flat: number): Promise<(lon: number, lat: number) => number> {
+		const N = 40;
+		const { west, east, south, north } = JEJAK_BOUNDS;
+		if (!worldTerrain) return () => flat;
+		const cells: CesiumNS[] = [];
+		for (let j = 0; j < N; j++)
+			for (let i = 0; i < N; i++)
+				cells.push(
+					C.Cartographic.fromDegrees(
+						west + ((east - west) * i) / (N - 1),
+						south + ((north - south) * j) / (N - 1)
+					)
+				);
+		const sampled = await C.sampleTerrainMostDetailed(worldTerrain, cells).catch(() => null);
+		if (!sampled) return () => flat;
+		const h = (sampled as CesiumNS[]).map((c) => (Number.isFinite(c?.height) ? c.height : flat));
+		return (lon, lat) => {
+			const x = Math.max(0, Math.min(N - 1.001, ((lon - west) / (east - west)) * (N - 1)));
+			const y = Math.max(0, Math.min(N - 1.001, ((lat - south) / (north - south)) * (N - 1)));
+			const i = Math.floor(x);
+			const j = Math.floor(y);
+			const fx = x - i;
+			const fy = y - j;
+			const at = (a: number, b: number) => h[b * N + a];
+			return (
+				at(i, j) * (1 - fx) * (1 - fy) +
+				at(i + 1, j) * fx * (1 - fy) +
+				at(i, j + 1) * (1 - fx) * fy +
+				at(i + 1, j + 1) * fx * fy
+			);
+		};
+	}
+
+	/**
 	 * Samples the route into a smooth glide path. With the streets loaded, the
 	 * path follows the main roads themselves (shortest way between waypoints) at TOUR_STREET_ALTITUDE,
-	 * rising TOUR_CLEARANCE over anything taller under it (a flyover, a roof
+	 * over the terrain model's ground (the buildings stand on it); without
+	 * street data, high enough to clear the rooftops (a flyover, a roof
 	 * where the snap missed). Without them: over the rooftops, or at
 	 * TOUR_FALLBACK_ALTITUDE where roofs can't be read either.
 	 */
@@ -441,57 +474,45 @@
 			}
 		}
 
-		// Heights of whatever stands under the path (road, flyover, roof)
+		// The ground under the path, from the terrain model (the buildings stand on
+		// it). On the streets the camera keeps TOUR_STREET_ALTITUDE above it; off
+		// them (no street data) it clears the rooftops it would cross.
 		const STEP = 3;
-		let tops: (number | undefined)[] | null = null;
-		if (city && scene.sampleHeightSupported) {
-			const probes = lonlat
-				.filter((_, k) => k % STEP === 0)
-				.map(([lon, lat]) => C.Cartographic.fromDegrees(lon, lat));
+		const probes = lonlat
+			.filter((_, k) => k % STEP === 0)
+			.map(([lon, lat]) => C.Cartographic.fromDegrees(lon, lat));
+		const known = (h: number | undefined): h is number => h !== undefined && Number.isFinite(h);
+		let floors: (number | undefined)[] | null = null;
+		if (worldTerrain) {
+			const terrain = await C.sampleTerrainMostDetailed(
+				worldTerrain,
+				probes.map((p) => p.clone())
+			).catch(() => null);
+			if (terrain) floors = (terrain as CesiumNS[]).map((c) => c?.height);
+		}
+		let roofs: (number | undefined)[] | null = null;
+		if (!street && city && scene.sampleHeightSupported) {
 			const timeout = new Promise<null>((r) => setTimeout(() => r(null), 8000));
 			const sampled = await Promise.race([
-				scene
-					.sampleHeightMostDetailed(probes, towers ? [towers] : [], street ? 14 : 30)
-					.catch(() => null),
+				scene.sampleHeightMostDetailed(probes, [], 30).catch(() => null),
 				timeout
 			]);
-			if (sampled) tops = (sampled as CesiumNS[]).map((c) => c?.height);
-			// While the photo tiles are still coarse (the camera is high up as the
-			// page opens) a probe can read a height hundreds of metres off. The
-			// streets of Setiabudi lie within a few metres of the terrain model, so
-			// drop any reading far from it.
-			if (tops && worldTerrain) {
-				const terrain = await C.sampleTerrainMostDetailed(
-					worldTerrain,
-					probes.map((p) => p.clone())
-				).catch(() => null);
-				if (terrain)
-					tops = tops.map((h, i) => {
-						const t = terrain[i]?.height;
-						return h !== undefined && Number.isFinite(t) && Math.abs(h - t) > 25 ? undefined : h;
-					});
-			}
+			if (sampled) roofs = (sampled as CesiumNS[]).map((c) => c?.height);
 		}
-		const known = (h: number | undefined): h is number => h !== undefined && Number.isFinite(h);
 		routeInfo.street = street;
-		routeInfo.tops = tops?.map((h) => (known(h) ? Math.round(h) : null));
+		routeInfo.floors = floors?.map((h) => (known(h) ? Math.round(h) : null));
 		let alt = lonlat.map((_, k) => {
 			const j = Math.round(k / STEP);
+			const f = floors?.[j];
+			const floor = known(f) ? f : groundAt[k];
+			if (street) return floor + TOUR_STREET_ALTITUDE;
 			let top = -Infinity;
-			let low = Infinity;
-			for (let w = j - 2; w <= j + 2; w++) {
-				const h = tops?.[w];
-				if (!known(h)) continue;
-				if (Math.abs(w - j) <= 1) top = Math.max(top, h);
-				low = Math.min(low, h);
+			for (let w = j - 1; w <= j + 1; w++) {
+				const h = roofs?.[w];
+				if (known(h)) top = Math.max(top, h);
 			}
-			// On the street: the road surface is the lowest point measured nearby
-			// (the photo city's ground can differ from the terrain model by metres).
-			const floor = street && Number.isFinite(low) ? low : groundAt[k];
-			const base = floor + (street ? TOUR_STREET_ALTITUDE : 90);
-			if (!tops) return street ? base : groundAt[k] + TOUR_FALLBACK_ALTITUDE;
-			if (!Number.isFinite(top)) return street ? base : base + 200;
-			return Math.max(base, top + (street ? TOUR_CLEARANCE : 45));
+			if (!roofs) return floor + TOUR_FALLBACK_ALTITUDE;
+			return Math.max(floor + 90, Number.isFinite(top) ? top + 45 : floor + 290);
 		});
 		// Ease the heights so the camera rises before an obstacle and doesn't bob
 		for (let pass = 0; pass < 3; pass++) {
@@ -520,9 +541,8 @@
 			return hit ? hit.id : null;
 		});
 		route = { at, along, total: along[along.length - 1], near };
-		const measured = (tops ?? []).filter(known).sort((a, b) => a - b);
-		// a low percentile: the road surface, not the roofs beside it
-		return measured.length ? measured[Math.floor(measured.length / 10)] : null;
+		const measured = (floors ?? []).filter(known).sort((a, b) => a - b);
+		return measured.length ? measured[Math.floor(measured.length / 2)] : null;
 	}
 
 	/** True the first time this is asked in a browser session (then remembered). */
@@ -813,100 +833,41 @@
 			addNightLook(scene);
 
 			const primary = C.Color.fromCssColorString(css('--primary', '#2b4c80'));
-			// 3D city: Google's photo-textured tiles through Cesium ion, or Cesium
-			// OSM Buildings (plain boxes) if those aren't available to the token.
+			// 3D city. Google's photo 3D tiles of Jakarta turned out flat (nothing
+			// stands more than about 15 m above the street) and slow to load on a
+			// laptop, so the ground is satellite imagery on the terrain and the
+			// buildings are OpenStreetMap footprints at their real heights. Cesium
+			// OSM Buildings sit on Cesium World Terrain, so nothing floats.
 			let city: CesiumNS = null;
 			if (hasIon) {
 				try {
-					city = await C.createGooglePhotorealistic3DTileset(undefined, {
-						showCreditsOnScreen: true,
-						// Jakarta's photo tiles are flat ground, so coarser detail barely
-						// shows and leaves a laptop far fewer tiles to load and draw
-						maximumScreenSpaceError: 32,
-						dynamicScreenSpaceError: true,
-						// keep loading tiles while the camera glides (default: wait until it stops)
-						cullRequestsWhileMoving: false,
-						// Jump straight to the detail the view needs instead of loading every
-						// level on the way down: about half the tiles before the street shows,
-						// and each tile draws as soon as it arrives.
-						skipLevelOfDetail: true,
-						baseScreenSpaceError: 1024,
-						skipScreenSpaceErrorFactor: 16,
-						skipLevels: 1,
-						immediatelyLoadDesiredLevelOfDetail: false,
-						loadSiblings: false
-					});
-					// Google's tile host speaks HTTP/2-3, so it takes more than Cesium's
-					// default 18 requests at a time.
-					C.RequestScheduler.requestsByServer['tile.googleapis.com:443'] = 60;
-					C.RequestScheduler.maximumRequests = 80;
-					scene.primitives.add(city);
-					// The photo tiles carry their own ground. Hide the globe: its surface
-					// covered the coarse first tiles, so the city stayed black until the
-					// street-level tiles arrived (about 35 s on a laptop).
-					scene.terrainProvider = new C.EllipsoidTerrainProvider();
-					scene.globe.depthTestAgainstTerrain = false;
-					scene.globe.show = false;
-					// On an AMD laptop (Chrome, D3D11) the photo tiles first draw as bare
-					// edges until the scene's shaders are rebuilt; switching the log depth
-					// buffer off for one frame and back on rebuilds them.
-					const rebuildShaders = () => {
-						if (viewer.isDestroyed()) return;
-						scene.logarithmicDepthBuffer = false;
-						const off = scene.postRender.addEventListener(() => {
-							off();
-							scene.logarithmicDepthBuffer = true;
-							scene.requestRender();
-						});
-						scene.requestRender();
-					};
-					city.initialTilesLoaded.addEventListener(rebuildShaders);
-					setTimeout(rebuildShaders, 4000);
-					photoreal = true;
-					// Google's photo tiles of Jakarta are flat (no tower is more than
-					// about 15 m above the street), so the towers come from OpenStreetMap
-					// footprints with their real heights, drawn as night blocks on top.
-					try {
-						towers = await C.createOsmBuildingsAsync({
-							// plain blocks: a coarser level of detail costs nothing visible
-							maximumScreenSpaceError: 24,
-							style: new C.Cesium3DTileStyle({
-								// the photo already shows the low houses
-								show: "${feature['cesium#estimatedHeight']} > 12",
-								color: {
-									conditions: [
-										["${feature['cesium#estimatedHeight']} > 120", "color('#61759f')"],
-										["${feature['cesium#estimatedHeight']} > 60", "color('#4f6189')"],
-										["${feature['cesium#estimatedHeight']} > 25", "color('#414f72')"],
-										['true', "color('#36415e')"]
-									]
-								}
-							})
-						});
-						scene.primitives.add(towers);
-					} catch (error) {
-						console.warn('Jejak: OSM towers unavailable', error);
-					}
+					const imagery = await C.ArcGisMapServerImageryProvider.fromUrl(
+						'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer'
+					);
+					viewer.imageryLayers.addImageryProvider(imagery);
 				} catch (error) {
-					console.warn('Jejak: photorealistic tiles unavailable, using OSM buildings', error);
-					city = null;
+					console.warn('Jejak: satellite imagery unavailable', error);
 				}
-				if (!city) {
-					try {
-						city = await C.createOsmBuildingsAsync({
-							style: new C.Cesium3DTileStyle({
-								color: {
-									conditions: [
-										["${feature['cesium#estimatedHeight']} > 90", "color('#33405e')"],
-										['true', "color('#1c2333')"]
-									]
-								}
-							})
-						});
-						scene.primitives.add(city);
-					} catch (error) {
-						console.error('Jejak: OSM buildings unavailable', error);
-					}
+				try {
+					city = await C.createOsmBuildingsAsync({
+						// plain blocks: a coarser level of detail costs nothing visible
+						maximumScreenSpaceError: 24,
+						style: new C.Cesium3DTileStyle({
+							// the satellite picture already shows the low houses
+							show: "${feature['cesium#estimatedHeight']} > 12",
+							color: {
+								conditions: [
+									["${feature['cesium#estimatedHeight']} > 120", "color('#61759f')"],
+									["${feature['cesium#estimatedHeight']} > 60", "color('#4f6189')"],
+									["${feature['cesium#estimatedHeight']} > 25", "color('#414f72')"],
+									['true', "color('#36415e')"]
+								]
+							}
+						})
+					});
+					scene.primitives.add(city);
+				} catch (error) {
+					console.error('Jejak: OSM buildings unavailable', error);
 				}
 			}
 			const buildings = !!city;
@@ -978,9 +939,12 @@
 			routeReady = buildRoute(scene, routeGround, city, roads)
 				.then((street) => {
 					if (destroyed || !roads.length || !hasIon) return;
-					// Street life on the street surface of the 3D city (or the terrain)
-					const h = street ?? groundOffset;
-					ecosystem = createEcosystem(C, scene, roads, h + 0.8, reducedMotion());
+					// Street life on the terrain, the ground the buildings stand on
+					const flat = street ?? groundOffset;
+					void terrainGrid(flat).then((heightAt) => {
+						if (destroyed) return;
+						ecosystem = createEcosystem(C, scene, roads, heightAt, reducedMotion());
+					});
 				})
 				.catch((error) => {
 					console.error('Jejak: flythrough route unavailable', error);

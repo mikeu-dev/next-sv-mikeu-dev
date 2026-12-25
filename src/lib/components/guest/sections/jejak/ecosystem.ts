@@ -10,7 +10,7 @@ import type { JejakRoad, JejakRoadKind } from '#lib/types.js';
 import type { CesiumNS } from './cesium-loader.js';
 
 /** points further than this from the camera are not drawn (m) */
-const VIEW_DISTANCE = 1600;
+const VIEW_DISTANCE = 1000;
 /** cars per km of road (per carriageway), by road kind */
 const CARS_PER_KM: Record<JejakRoadKind, number> = {
 	motorway: 46,
@@ -19,9 +19,9 @@ const CARS_PER_KM: Record<JejakRoadKind, number> = {
 	secondary: 18,
 	tertiary: 9
 };
-/** street lights: spacing (m) and height (m) */
+/** street lights: spacing (m) */
 const LAMP_SPACING = 34;
-const LAMP_HEIGHT = 9;
+
 /** caps for the whole area; densities are scaled down evenly to fit */
 const MAX_CARS = 3000;
 const MAX_LAMPS = 3500;
@@ -119,18 +119,21 @@ export interface Ecosystem {
 }
 
 /**
- * Adds the planned street life to the scene, at `height` metres (ellipsoid)
- * for the road surface. `still` (reduced motion) keeps the cars parked.
+ * Adds the planned traffic to the scene. `height` gives the road surface
+ * (metres, ellipsoid) at a point, or is one height for all. `still` (reduced
+ * motion) keeps the cars parked. Street lights are planned but not drawn:
+ * floating dots read as fireflies, not lamps.
  */
 export function createEcosystem(
 	C: CesiumNS,
 	scene: CesiumNS,
 	roads: JejakRoad[],
-	height: number,
+	height: number | ((lon: number, lat: number) => number),
 	still = false
 ): Ecosystem {
+	const heightAt = typeof height === 'number' ? () => height : height;
 	const world: WorldRoad[] = roads.map((road) => {
-		const pts = road.g.map(([lon, lat]) => C.Cartesian3.fromDegrees(lon, lat, height));
+		const pts = road.g.map(([lon, lat]) => C.Cartesian3.fromDegrees(lon, lat, heightAt(lon, lat)));
 		const along = [0];
 		const right: CesiumNS[] = [];
 		for (let i = 1; i < pts.length; i++) {
@@ -173,30 +176,18 @@ export function createEcosystem(
 		new C.PointPrimitiveCollection({ blendOption: C.BlendOption.OPAQUE_AND_TRANSLUCENT })
 	);
 	const near = new C.DistanceDisplayCondition(0, VIEW_DISTANCE);
-	const scale = new C.NearFarScalar(60, 1.6, VIEW_DISTANCE, 0.35);
-	const lampColor = C.Color.fromCssColorString('#ffb45a').withAlpha(0.95);
+	// small, and smaller with distance, so they read as cars, not glowing bugs
+	const scale = new C.NearFarScalar(40, 1.3, VIEW_DISTANCE, 0.3);
 	const head = C.Color.fromCssColorString('#fff4d6');
 	const tail = C.Color.fromCssColorString('#ff3b2f');
-
-	for (const lamp of plan.lamps) {
-		const r = world[lamp.road];
-		if (lamp.s > r.length) continue;
-		points.add({
-			position: place(r, lamp.s, lamp.side, LAMP_HEIGHT, new C.Cartesian3()),
-			color: lampColor,
-			pixelSize: 5,
-			scaleByDistance: scale,
-			distanceDisplayCondition: near
-		});
-	}
 
 	const cars = plan.cars.map((car) => {
 		const r = world[car.road];
 		// headlights point at the viewer when the car comes towards the line's start
 		const p = points.add({
-			position: place(r, car.s, car.v > 0 ? car.side : -car.side, 1.2, new C.Cartesian3()),
+			position: place(r, car.s, car.v > 0 ? car.side : -car.side, 0.8, new C.Cartesian3()),
 			color: car.v > 0 ? head : tail,
-			pixelSize: 4,
+			pixelSize: 3,
 			scaleByDistance: scale,
 			distanceDisplayCondition: near
 		});
@@ -211,7 +202,7 @@ export function createEcosystem(
 				const L = car.r.length;
 				car.s = (((car.s + car.v * dt) % L) + L) % L;
 				// the setter copies, so one scratch position serves every car
-				car.p.position = place(car.r, car.s, car.v > 0 ? car.side : -car.side, 1.2, carScratch);
+				car.p.position = place(car.r, car.s, car.v > 0 ? car.side : -car.side, 0.8, carScratch);
 			}
 		},
 		destroy() {
