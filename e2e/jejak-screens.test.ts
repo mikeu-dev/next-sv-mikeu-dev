@@ -57,7 +57,10 @@ test('Jejak map draws the city and its 3D street life', async ({ page }) => {
 			}
 		).__jejak;
 		const e = j.ecosystem;
+		const m = j.map as unknown as { getLayer(id: string): unknown };
 		return {
+			// custom layers (traffic, 3D objects) are not listed by getStyle()
+			custom: ['traffic', 'city-3d-objects'].filter((id) => !!m.getLayer(id)),
 			layers: j.map.getStyle().layers.map((l) => l.id),
 			trees: e?.trees.length ?? 0,
 			lamps: e?.lamps.length ?? 0,
@@ -79,6 +82,10 @@ test('Jejak map draws the city and its 3D street life', async ({ page }) => {
 		['6-semanggi', 106.8155, -6.2205, 16.8, 68, 120],
 		['7-overview', 106.8245, -6.2205, 15, 60, 20]
 	];
+	// the flythrough would take the camera back: stop it first
+	const stop = page.getByRole('button', { name: /Hentikan terbang|Stop the flight/i });
+	if (await stop.isVisible()) await stop.click();
+	await page.waitForTimeout(1500);
 	for (const [name, lon, lat, zoom, pitch, bearing] of views) {
 		await page.evaluate(
 			([lon, lat, zoom, pitch, bearing]) => {
@@ -113,6 +120,6 @@ test('Jejak map draws the city and its 3D street life', async ({ page }) => {
 		`${OUT}/stats.json`,
 		JSON.stringify({ ...stats, softwareFps: fps, errors }, null, 2)
 	);
-	expect(stats.layers).toContain('city-3d-objects');
+	expect(stats.custom).toEqual(['traffic', 'city-3d-objects']);
 	expect(stats.trees).toBeGreaterThan(100);
 });
