@@ -1,7 +1,8 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 fs.mkdirSync('zz-out', { recursive: true });
-const sizes = [[1440,900],[1920,950],[1536,730],[1366,650],[1024,768],[1280,600],[1280,560]];
+const S = process.env.SIZE;
+const sizes = S === 'misc' ? [] : [S.split('x').map(Number)];
 const b = await chromium.launch({ args: ['--no-sandbox'] });
 const out = {};
 const init = () => {
@@ -11,7 +12,7 @@ const init = () => {
 	const loop = () => { const c = cur(); const l = window.__seq.at(-1); if (c && (!l || l[0] !== c)) window.__seq.push([c, Math.round(scrollY)]); requestAnimationFrame(loop); };
 	requestAnimationFrame(loop);
 };
-for (const [w, h] of sizes) {
+const one = async ([w, h]) => {
 	const k = `${w}x${h}`; const r = (out[k] = {});
 	const page = await b.newPage({ viewport: { width: w, height: h } });
 	page.on('pageerror', (e) => (r.errors ??= []).push(e.message));
@@ -61,7 +62,9 @@ for (const [w, h] of sizes) {
 	// unattended timer: does anything change by itself?
 	await seq(); await page.mouse.move(2, 2); await page.evaluate(() => document.activeElement?.blur()); await page.waitForTimeout(9500); r.idle = (await seq()).map((x) => x[0]).join('>');
 	await page.close();
-}
+};
+await Promise.all(sizes.map(one));
+if (S === 'misc') {
 // reduced motion + resize + anchor + phone
 {
 	const c = await b.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }); const page = await c.newPage(); await page.addInitScript(init);
@@ -79,6 +82,7 @@ for (const [w, h] of sizes) {
 	const page = await b.newPage({ viewport: { width: 390, height: 844 } }); await page.addInitScript(init);
 	await page.goto('http://127.0.0.1:4173/zz-work'); await page.waitForTimeout(2500); await page.locator('.stage').scrollIntoViewIfNeeded(); await page.evaluate(() => scrollTo(0, document.querySelector('.panel').getBoundingClientRect().top + scrollY - 80)); await page.waitForTimeout(1500);
 	await page.screenshot({ path: 'zz-out/phone.jpg', type: 'jpeg', quality: 60 }); out.phone = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, shown: [...document.querySelectorAll('.detail')].filter((x) => x.offsetHeight).length }));
+}
 }
 fs.writeFileSync('zz-out/result.json', JSON.stringify(out));
 await b.close();

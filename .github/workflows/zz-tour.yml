@@ -5,11 +5,16 @@ on:
 jobs:
   look:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        size: ['1440x900', '1920x950', '1536x730', '1366x650', '1024x768', '1280x600', '1280x560', 'misc']
     env:
       FLAGS_SECRET: YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY=
       PUBLIC_CONTACT_EMAIL: dummy@example.com
       APP_ENV: test
+      SIZE: ${{ matrix.size }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -22,6 +27,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: npx paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide
       - name: Format diff
+        if: matrix.size == 'misc'
         run: |
           F=src/lib/components/guest/sections/work/work.svelte
           pnpm exec prettier --write $F; git diff $F; pnpm exec eslint $F || true
