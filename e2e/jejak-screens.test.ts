@@ -76,8 +76,36 @@ test('Jejak map draws the city and its 3D street life', async ({ page }) => {
 	await page.screenshot({ path: `${OUT}/3-tour.jpg`, type: 'jpeg', quality: 55 });
 
 	// close views: stop the tour, then look at the LRT on Rasuna Said and at Kuningan
+	// the LRT: a point a third of the way along its longest elevated track
+	const lrt = await page.evaluate(() => {
+		const j = (
+			window as unknown as {
+				__jejak: {
+					ecosystem: {
+						tracks: { kind: string; length: number; pts: [number, number, number][] }[];
+					} | null;
+				};
+			}
+		).__jejak;
+		const t = (j.ecosystem?.tracks ?? [])
+			.filter((x) => x.kind === 'light_rail')
+			.sort((a, b) => b.length - a.length)[0];
+		if (!t) return null;
+		const p = t.pts[Math.floor(t.pts.length / 3)];
+		const q = t.pts[Math.floor(t.pts.length / 3) + 1] ?? p;
+		const lat0 = -6.2205;
+		const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+		const heading = (Math.atan2(q[0] - p[0], q[1] - p[1]) * 180) / Math.PI;
+		return { lon: 106.8245 + p[0] / kx, lat: lat0 + p[1] / 110574, heading, z: p[2] };
+	});
+	writeFileSync(`${OUT}/lrt.json`, JSON.stringify(lrt));
 	const views: [string, number, number, number, number, number][] = [
-		['4-lrt-rasuna-said', 106.8318, -6.2275, 17.6, 70, 200],
+		...(lrt
+			? ([
+					['4-lrt-side', lrt.lon, lrt.lat, 17.4, 70, lrt.heading + 60],
+					['4b-lrt-along', lrt.lon, lrt.lat, 17.8, 75, lrt.heading]
+				] as [string, number, number, number, number, number][])
+			: []),
 		['5-kuningan', 106.8265, -6.2305, 16.4, 72, 35],
 		['6-semanggi', 106.8155, -6.2205, 16.8, 68, 120],
 		['7-overview', 106.8245, -6.2205, 15, 60, 20]

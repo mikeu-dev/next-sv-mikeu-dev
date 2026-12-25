@@ -101,7 +101,7 @@ export function createCity3dLayer(
 	const vehicles: Partial<Record<VehicleKind, THREE.InstancedMesh>> = {};
 	const trainMeshes: { track: Track; mesh: THREE.InstancedMesh; s: number; dir: number }[] = [];
 	let roofLights: THREE.InstancedMesh | null = null;
-	let roofGlow: THREE.InstancedMesh | null = null;
+	let roofGlow: THREE.Points | null = null;
 	let last = 0;
 	let clock = 0;
 
@@ -276,24 +276,73 @@ export function createCity3dLayer(
 			}
 		});
 
-		// Red aviation lights blinking on the tallest towers
+		// Red aviation lights blinking on the tallest towers: a small bulb and a halo
+		// that keeps its size on screen (points), so it reads from far away
 		if (eco.roofLights.length) {
 			const n = eco.roofLights.length;
 			const bulbGeo = new THREE.SphereGeometry(0.9, 8, 6);
 			const bulbMat = new THREE.MeshBasicMaterial({ color: 0xff2a1f });
-			const glowGeo = new THREE.PlaneGeometry(1, 1);
-			const tex = glowTexture('255,60,40');
-			const glowMat = new THREE.MeshBasicMaterial({
+			const tex = glowTexture('255,70,50');
+			const haloGeo = new THREE.BufferGeometry();
+			haloGeo.setAttribute(
+				'position',
+				new THREE.Float32BufferAttribute(
+					eco.roofLights.flatMap((l) => [l.x, l.y, l.z]),
+					3
+				)
+			);
+			haloGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+			const haloMat = new THREE.PointsMaterial({
 				map: tex,
+				size: 22,
+				sizeAttenuation: false,
+				vertexColors: true,
 				transparent: true,
 				depthWrite: false,
 				blending: THREE.AdditiveBlending
 			});
-			disposables.push(bulbGeo, bulbMat, glowGeo, glowMat, tex);
+			disposables.push(bulbGeo, bulbMat, haloGeo, haloMat, tex);
 			roofLights = new THREE.InstancedMesh(bulbGeo, bulbMat, n);
-			roofGlow = new THREE.InstancedMesh(glowGeo, glowMat, n);
+			eco.roofLights.forEach((l, i) => {
+				m4.compose(pos.set(l.x, l.y, l.z), q.identity(), scl.setScalar(1));
+				roofLights!.setMatrixAt(i, m4);
+			});
+			roofGlow = new THREE.Points(haloGeo, haloMat);
+			roofGlow.frustumCulled = false;
 			roofGlow.renderOrder = 2;
 			scene.add(roofLights, roofGlow);
+		}
+
+		// Warm halos on the street lamps' heads, the same way
+		if (eco.lamps.length) {
+			const tex = glowTexture('255,205,140');
+			const geo = new THREE.BufferGeometry();
+			geo.setAttribute(
+				'position',
+				new THREE.Float32BufferAttribute(
+					eco.lamps.flatMap((l) => [
+						l.x + Math.cos(l.face) * 2.2,
+						l.y + Math.sin(l.face) * 2.2,
+						8.6
+					]),
+					3
+				)
+			);
+			const mat = new THREE.PointsMaterial({
+				map: tex,
+				color: 0xffd9a0,
+				size: 9,
+				sizeAttenuation: false,
+				transparent: true,
+				opacity: 0.85,
+				depthWrite: false,
+				blending: THREE.AdditiveBlending
+			});
+			disposables.push(geo, mat, tex);
+			const halos = new THREE.Points(geo, mat);
+			halos.frustumCulled = false;
+			halos.renderOrder = 2;
+			scene.add(halos);
 		}
 	}
 
@@ -324,20 +373,15 @@ export function createCity3dLayer(
 	}
 
 	/** Aviation lights: a short bright flash every 1.5 s, each tower in its own rhythm. */
-	function blink(farScale: number) {
-		if (!roofLights || !roofGlow) return;
+	function blink() {
+		if (!roofGlow) return;
+		const col = roofGlow.geometry.getAttribute('color') as THREE.BufferAttribute;
 		eco.roofLights.forEach((l, i) => {
 			const t = (clock / 1.5 + l.phase) % 1;
-			const on = t < 0.35 ? 1 : 0.15;
-			m4.compose(pos.set(l.x, l.y, l.z), q.identity(), scl.setScalar(on > 0.5 ? 1 : 0.6));
-			roofLights!.setMatrixAt(i, m4);
-			const g = (on > 0.5 ? 26 : 9) * farScale;
-			// the glow faces up: seen from the low tilted camera it reads as a halo
-			m4.compose(pos.set(l.x, l.y, l.z + 0.2), q.identity(), scl.set(g, g, 1));
-			roofGlow!.setMatrixAt(i, m4);
+			const v = t < 0.3 ? 1 : 0.12;
+			col.setXYZ(i, v, v, v);
 		});
-		roofLights.instanceMatrix.needsUpdate = true;
-		roofGlow.instanceMatrix.needsUpdate = true;
+		col.needsUpdate = true;
 	}
 
 	function moveCars() {
@@ -381,8 +425,7 @@ export function createCity3dLayer(
 			clock += dt;
 			moveCars();
 			moveTrains(dt);
-			// halos keep a readable size on screen from afar
-			blink(Math.max(1, 2 ** (16 - map.getZoom())));
+			blink();
 			projection.fromArray(args.defaultProjectionData.mainMatrix as number[]).multiply(local);
 			camera.projectionMatrix.copy(projection);
 			camera.projectionMatrixInverse.copy(projection).invert();
