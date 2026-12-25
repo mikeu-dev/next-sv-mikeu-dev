@@ -1,5 +1,5 @@
 <script lang="ts">
-	import WorkSection from '#lib/components/guest/sections/work/work.svelte';
+	import Home from '../+page.svelte';
 	import type { Project } from '#lib/types.js';
 	const mk = (slug: string, t: string, d: string, tags: string[], img: string): Project => ({
 		id: slug,
@@ -23,6 +23,4 @@
 	];
 </script>
 
-<div style="height: 100vh">hero</div>
-<div id="work" class="scroll-mt-24"><WorkSection {projects} /></div>
-<div id="after" style="height: 250vh">after</div>
+<Home data={{ projects, skills: ['Laravel', 'SvelteKit', 'React'], latestPosts: [], journey: [] } as never} />

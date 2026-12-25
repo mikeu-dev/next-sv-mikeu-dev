@@ -17,11 +17,12 @@ const one = async ([w, h]) => {
 	const page = await b.newPage({ viewport: { width: w, height: h } });
 	page.on('pageerror', (e) => (r.errors ??= []).push(e.message));
 	await page.addInitScript(init);
-	const open = async () => { await page.goto('http://127.0.0.1:4173/zz-work', { waitUntil: 'load' }); await page.waitForSelector('.layers'); await page.waitForTimeout(3500); await page.mouse.move(w / 2, 40); };
+	const open = async () => { await page.goto('about:blank'); await page.goto('http://127.0.0.1:4173/zz-work', { waitUntil: 'load' }); await page.waitForSelector('.layers'); await page.waitForTimeout(3500); await page.mouse.move(w / 2, 40); };
 	const st = () => page.evaluate(() => { const s = document.querySelector('.stage').getBoundingClientRect(); return { cur: window.__cur(), y: Math.round(scrollY), top: Math.round(s.top), bottom: Math.round(s.bottom), pinned: !!document.querySelector('.pin-spacer') && getComputedStyle(document.querySelector('.stage')).position === 'fixed' }; });
 	const seq = (reset = true) => page.evaluate((x) => { const s = window.__seq; if (x) window.__seq = []; return s; }, reset);
 	await open();
 	r.start = await st();
+	await page.screenshot({ path: `zz-out/${k}-top.jpg`, type: 'jpeg', quality: 60 });
 	r.pageH = await page.evaluate(() => document.documentElement.scrollHeight);
 	// wheel down, slow notches
 	await seq(); const track = [];

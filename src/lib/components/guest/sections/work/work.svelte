@@ -51,7 +51,7 @@
 	let flyReady = $state(false);
 	let scrollTour = $state(false);
 	let tourRange: { start: number; end: number } | null = null;
-	// Same query as the fitted layout in <style>: from here up the whole stage
+	// Same query as the fitted layout in the CSS below: from here up the whole stage
 	// fits on screen whichever layer is active, so the section can be held.
 	const FITS = '(min-width: 1024px) and (min-height: 600px)';
 	// Every layer, the first and last included, gets this much scroll (% of the
@@ -199,7 +199,8 @@
 		const r = tourRange;
 		if (!r || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
 		const el = e.target as Element | null;
-		if (el?.closest?.('input, textarea, select, [contenteditable], dialog, [role="dialog"]')) return;
+		if (el?.closest?.('input, textarea, select, [contenteditable], dialog, [role="dialog"]'))
+			return;
 		const space = e.key === ' ';
 		if (space && el?.closest?.('a, button, summary')) return;
 		const down = e.key === 'PageDown' || (space && !e.shiftKey);
@@ -429,14 +430,12 @@
 									<h3 class="detail-title display m-0 text-[clamp(28px,3vw,40px)] leading-[1.05]">
 										{p.title}
 									</h3>
-									<p
-										class="detail-text m-0 line-clamp-5 text-[17px] leading-relaxed text-ink-soft"
-									>
+									<p class="detail-text m-0 line-clamp-5 text-[17px] leading-relaxed text-ink-soft">
 										{p.description}
 									</p>
 								</div>
 								<div class="detail-side flex flex-[1_1_220px] flex-col gap-3.5">
-									<div class="tags flex flex-wrap gap-1.5">
+									<div class="flex flex-wrap gap-1.5">
 										{#each p.tags.slice(0, 6) as t, j (t)}
 											<span class="bg-well px-3.5 py-[7px] text-sm font-extrabold {leafSm(j + 1)}"
 												>{t}</span
@@ -502,6 +501,10 @@
 			display: flex;
 			visibility: hidden;
 		}
+		.detail-side > a {
+			margin-top: auto;
+			white-space: nowrap;
+		}
 	}
 	/* Fitted desktop stage (keep in step with FITS above): the panels fill the
 	   window and the map takes whatever height the text leaves over. */
@@ -535,15 +538,7 @@
 			font-size: clamp(24px, min(3vw, 4.4svh), 40px);
 		}
 		.detail-side {
-			flex: 1 1 190px;
-		}
-		.detail-side > a {
-			margin-top: auto;
-		}
-		/* Two rows of tags at most. */
-		.tags {
-			max-height: 78px;
-			overflow: hidden;
+			flex: 1 0 218px;
 		}
 	}
 	/* Laptop heights: tighter list and text. */
@@ -567,8 +562,6 @@
 		.detail-text {
 			font-size: 16px;
 			line-height: 1.5;
-			-webkit-line-clamp: 4;
-			line-clamp: 4;
 		}
 	}
 	@media (min-width: 1024px) and (min-height: 600px) and (max-height: 699px) {
