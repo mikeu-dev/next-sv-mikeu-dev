@@ -227,7 +227,7 @@
 					stroke-linejoin="round"
 				/>
 			{/if}
-			{#each tiles as t (t.label)}
+			{#each rise ? tiles : [] as t (t.label)}
 				<g class="hero-tile" style="animation-delay: {t.delay}s">
 					<path d={t.d} fill="#F2EFE9" />
 					<path d={t.inner} fill="none" stroke="#B9B0A0" stroke-dasharray="6 6" />

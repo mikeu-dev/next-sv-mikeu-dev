@@ -296,13 +296,14 @@ export function planCars(plan: Plan, seed = 2412): Mover[] {
 	return near.filter((_, i) => Math.floor(i / keep) !== Math.floor((i - 1) / keep));
 }
 
+/** They keep to the far side of the channel from the pier. */
 export function planBoats(plan: Plan): Mover[] {
 	const track = new Track(points(plan.river));
 	const L = track.length;
 	return [
-		{ track, s: L * 0.42, v: 15, side: 9, colour: 0xffffff, scale: 1 },
-		{ track, s: L * 0.6, v: -12, side: 9, colour: 0xe9c46f, scale: 1.1 },
-		{ track, s: L * 0.2, v: 10, side: 8, colour: 0xc7453b, scale: 0.9 }
+		{ track, s: L * 0.42, v: 15, side: -13, colour: 0xffffff, scale: 1 },
+		{ track, s: L * 0.6, v: -12, side: -2, colour: 0xe9c46f, scale: 1.1 },
+		{ track, s: L * 0.2, v: 10, side: -13, colour: 0xc7453b, scale: 0.9 }
 	];
 }
 

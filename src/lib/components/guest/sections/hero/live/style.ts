@@ -99,8 +99,8 @@ export function heroStyle(plan: Plan, dark: boolean, accents: Accents): StyleSpe
 	const pier = [
 		[-34, -4],
 		[-34, 4],
-		[6, 4],
-		[6, -4]
+		[-10, 4],
+		[-10, -4]
 	].map(
 		([k, w]): Pt => [at[0] + across[0] * k + along[0] * w, at[1] + across[1] * k + along[1] * w]
 	);
