@@ -506,10 +506,13 @@
 
 	/** Night city on top of the dark base style: extruded buildings, glowing roads, traffic light. */
 	function addCity(m: MlMap) {
-		// Base layers that only add clutter at night over one district
+		// Base layers that only add clutter at night over one district (road names would
+		// float over the 3D blocks; the landmark labels name the places instead)
 		for (const l of m.getStyle().layers)
 			if (
-				/^(aeroway|boundary|road_oneway|place_(country|state)|landcover_(ice|glacier))/.test(l.id)
+				/^(aeroway|boundary|road_oneway|highway_name|place_(country|state)|landcover_(ice|glacier))/.test(
+					l.id
+				)
 			)
 				m.removeLayer(l.id);
 		const firstSymbol = labelsStart(m);
@@ -563,7 +566,8 @@
 				layout: { 'line-cap': 'round', 'line-join': 'round' },
 				paint: {
 					'line-color': '#ff9a3c',
-					'line-opacity': 0.45,
+					// dims up close, where the car lights carry the road
+					'line-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0.45, 17, 0.2],
 					'line-blur': 8,
 					'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 12, 3, 18, 34]
 				}
@@ -579,8 +583,8 @@
 				filter: main,
 				layout: { 'line-cap': 'round', 'line-join': 'round' },
 				paint: {
-					'line-color': '#ffd29a',
-					'line-opacity': 0.85,
+					'line-color': ['interpolate', ['linear'], ['zoom'], 14, '#ffd29a', 17, '#c27a3e'],
+					'line-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0.85, 17, 0.4],
 					'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 12, 0.6, 18, 5]
 				}
 			},

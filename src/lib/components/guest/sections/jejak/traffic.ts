@@ -164,10 +164,11 @@ void main() {
 	// bright at the front of the streak, fading to the back and to the sides
 	float along = 1.0 - v_uv.x;
 	float across = 1.0 - v_uv.y * v_uv.y;
-	float a = along * along * across * u_alpha;
-	vec3 head = vec3(1.0, 0.93, 0.78);
-	vec3 tail = vec3(1.0, 0.18, 0.12);
-	gl_FragColor = vec4(mix(tail, head, v_head) * a, a);
+	float core = smoothstep(0.55, 1.0, across);
+	float a = along * (0.45 * across + core) * u_alpha;
+	vec3 head = vec3(1.0, 0.95, 0.82);
+	vec3 tail = vec3(1.0, 0.12, 0.08);
+	gl_FragColor = vec4(mix(tail, head, v_head) * a * 1.4, a);
 }`;
 
 /** Minimal shape of the map the layer needs (keeps this file free of maplibre imports). */
@@ -230,7 +231,10 @@ export function createTrafficLayer(
 			program = buffer = null;
 			map = null;
 		},
-		render(gl: WebGLRenderingContext, args: { modelViewProjectionMatrix: ArrayLike<number> }) {
+		render(
+			gl: WebGLRenderingContext,
+			args: { defaultProjectionData: { mainMatrix: ArrayLike<number> } }
+		) {
 			if (!map || !program || !buffer) return;
 			const zoom = map.getZoom();
 			if (zoom < opts.minZoom) return;
@@ -239,10 +243,11 @@ export function createTrafficLayer(
 			last = now;
 			if (!opts.still()) traffic.advance(dt);
 
-			// streaks at least ~1.6 px wide, so they don't flicker when far away
+			// half-width and length of a streak: a soft glow ~3 m wide and ~22 m long up
+			// close, never thinner than ~3 px so it doesn't flicker when far away
 			const metresPerPx = (78271.517 * Math.cos((centre[1] * Math.PI) / 180)) / 2 ** zoom;
-			const w = Math.max(1.1, metresPerPx * 0.8);
-			const len = Math.max(10, metresPerPx * 6);
+			const w = Math.max(1.6, metresPerPx * 1.5);
+			const len = Math.max(22, metresPerPx * 12);
 			const streaks = traffic.streaks();
 			const need = streaks.length * 6 * 5;
 			if (data.length < need) data = new Float32Array(need);
@@ -268,8 +273,8 @@ export function createTrafficLayer(
 				put(bx - nx, by - ny, 1, 1, h);
 			}
 
-			// metres around the centre -> Web Mercator -> clip space
-			const M = args.modelViewProjectionMatrix;
+			// metres around the centre -> Web Mercator (0..1) -> clip space
+			const M = args.defaultProjectionData.mainMatrix;
 			const s = frame.perMetre;
 			for (let i = 0; i < 4; i++) {
 				matrix[i] = M[i] * s;
