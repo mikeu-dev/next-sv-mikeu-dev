@@ -14,8 +14,6 @@ const KINDS = new Set(['motorway', 'trunk', 'primary', 'secondary']);
 /** cars per km of carriageway, by road kind */
 const PER_KM: Record<string, number> = { motorway: 30, trunk: 26, primary: 18, secondary: 9 };
 const MAX_CARS = 900;
-/** length of a car's light streak (m) */
-const STREAK = 9;
 
 /** Small deterministic PRNG (mulberry32). */
 export function rng(seed: number) {
@@ -40,7 +38,7 @@ interface Car {
 	s: number;
 	/** m/s; negative drives against the line's direction */
 	v: number;
-	/** metres to the right of the line, in the car's direction */
+	/** metres to the left of the line, in the car's direction */
 	side: number;
 }
 
@@ -95,24 +93,26 @@ export function planTraffic(roads: JejakRoad[], seed = 2026): Car[] {
 	return cars.slice(0, MAX_CARS);
 }
 
-/** The cars as GeoJSON lines (plain types: no GeoJSON typings in this project). */
-export interface TrafficLines {
-	type: 'FeatureCollection';
-	features: {
-		type: 'Feature';
-		properties: { head: boolean };
-		geometry: { type: 'LineString'; coordinates: LonLat[] };
-	}[];
+/** Where a car's light streak is, in metres east/north of the map's centre. */
+export interface Streak {
+	/** front of the streak */
+	x: number;
+	y: number;
+	/** unit vector of the direction of travel */
+	dx: number;
+	dy: number;
+	head: boolean;
 }
 
 export interface Traffic {
 	advance(dt: number): void;
-	/** the cars as GeoJSON lines, `head: true` for headlights (towards the viewer's line direction) */
-	lines(): TrafficLines;
+	streaks(): Streak[];
 }
 
-export function createTraffic(roads: JejakRoad[]): Traffic {
+export function createTraffic(roads: JejakRoad[], centre: LonLat): Traffic {
 	const cars = planTraffic(roads);
+	const kx = 111320 * Math.cos((centre[1] * Math.PI) / 180);
+	const ky = 110574;
 	return {
 		advance(dt) {
 			for (const c of cars) {
@@ -120,33 +120,184 @@ export function createTraffic(roads: JejakRoad[]): Traffic {
 				c.s = (((c.s + c.v * dt) % L) + L) % L;
 			}
 		},
-		lines() {
-			return {
-				type: 'FeatureCollection',
-				features: cars.map((c) => {
-					const back = c.s - Math.sign(c.v) * STREAK;
-					const a = pointAt(c.line, c.s);
-					const b = pointAt(c.line, Math.max(0, Math.min(c.line.length, back)));
-					// sideways offset, right of the direction of travel
-					const kx = 111320 * Math.cos((a.p[1] * Math.PI) / 180);
-					const dx = a.dir[0] * kx * Math.sign(c.v);
-					const dy = a.dir[1] * 111320 * Math.sign(c.v);
-					const len = Math.hypot(dx, dy) || 1;
-					const ox = ((dy / len) * c.side) / kx;
-					const oy = ((-dx / len) * c.side) / 111320;
-					return {
-						type: 'Feature' as const,
-						properties: { head: c.v > 0 },
-						geometry: {
-							type: 'LineString' as const,
-							coordinates: [
-								[a.p[0] + ox, a.p[1] + oy],
-								[b.p[0] + ox, b.p[1] + oy]
-							]
-						}
-					};
-				})
+		streaks() {
+			return cars.map((c) => {
+				const { p, dir } = pointAt(c.line, c.s);
+				const sgn = Math.sign(c.v);
+				let dx = dir[0] * kx * sgn;
+				let dy = dir[1] * ky * sgn;
+				const len = Math.hypot(dx, dy) || 1;
+				dx /= len;
+				dy /= len;
+				// Indonesia drives on the left: lanes left of the direction of travel
+				return {
+					x: (p[0] - centre[0]) * kx - dy * c.side,
+					y: (p[1] - centre[1]) * ky + dx * c.side,
+					dx,
+					dy,
+					head: c.v > 0
+				};
+			});
+		}
+	};
+}
+
+const VERT = `
+attribute vec2 a_pos;
+attribute vec2 a_uv;
+attribute float a_head;
+uniform mat4 u_matrix;
+varying vec2 v_uv;
+varying float v_head;
+void main() {
+	v_uv = a_uv;
+	v_head = a_head;
+	gl_Position = u_matrix * vec4(a_pos, 0.0, 1.0);
+}`;
+
+const FRAG = `
+precision mediump float;
+uniform float u_alpha;
+varying vec2 v_uv;
+varying float v_head;
+void main() {
+	// bright at the front of the streak, fading to the back and to the sides
+	float along = 1.0 - v_uv.x;
+	float across = 1.0 - v_uv.y * v_uv.y;
+	float a = along * along * across * u_alpha;
+	vec3 head = vec3(1.0, 0.93, 0.78);
+	vec3 tail = vec3(1.0, 0.18, 0.12);
+	gl_FragColor = vec4(mix(tail, head, v_head) * a, a);
+}`;
+
+/** Minimal shape of the map the layer needs (keeps this file free of maplibre imports). */
+interface MapLike {
+	getZoom(): number;
+	triggerRepaint(): void;
+}
+
+/** Centre of the local metre frame, as Web Mercator (0..1) and mercator units per metre. */
+function mercatorFrame(centre: LonLat) {
+	const lat = (centre[1] * Math.PI) / 180;
+	const x = (centre[0] + 180) / 360;
+	const y = (1 - Math.log(Math.tan(Math.PI / 4 + lat / 2)) / Math.PI) / 2;
+	const perMetre = 1 / (40075016.686 * Math.cos(lat));
+	return { x, y, perMetre };
+}
+
+/**
+ * The traffic drawn straight on the GPU as a custom map layer: the streaks are
+ * rebuilt every frame in a small buffer, so nothing goes through the map's
+ * tile workers (a GeoJSON source redrawn several times a second kept every
+ * tile reloading and halved the frame rate).
+ */
+export function createTrafficLayer(
+	id: string,
+	roads: JejakRoad[],
+	centre: LonLat,
+	opts: { still: () => boolean; minZoom: number }
+) {
+	const traffic = createTraffic(roads, centre);
+	const frame = mercatorFrame(centre);
+	let map: MapLike | null = null;
+	let program: WebGLProgram | null = null;
+	let buffer: WebGLBuffer | null = null;
+	let data = new Float32Array(0);
+	let last = 0;
+	const matrix = new Float32Array(16);
+
+	return {
+		id,
+		type: 'custom' as const,
+		renderingMode: '3d' as const,
+		onAdd(m: MapLike, gl: WebGLRenderingContext) {
+			map = m;
+			const shader = (type: number, src: string) => {
+				const sh = gl.createShader(type)!;
+				gl.shaderSource(sh, src);
+				gl.compileShader(sh);
+				return sh;
 			};
+			program = gl.createProgram()!;
+			gl.attachShader(program, shader(gl.VERTEX_SHADER, VERT));
+			gl.attachShader(program, shader(gl.FRAGMENT_SHADER, FRAG));
+			gl.linkProgram(program);
+			buffer = gl.createBuffer();
+		},
+		onRemove(_m: MapLike, gl: WebGLRenderingContext) {
+			if (program) gl.deleteProgram(program);
+			if (buffer) gl.deleteBuffer(buffer);
+			program = buffer = null;
+			map = null;
+		},
+		render(gl: WebGLRenderingContext, args: { modelViewProjectionMatrix: ArrayLike<number> }) {
+			if (!map || !program || !buffer) return;
+			const zoom = map.getZoom();
+			if (zoom < opts.minZoom) return;
+			const now = performance.now();
+			const dt = last ? Math.min((now - last) / 1000, 0.25) : 0;
+			last = now;
+			if (!opts.still()) traffic.advance(dt);
+
+			// streaks at least ~1.6 px wide, so they don't flicker when far away
+			const metresPerPx = (78271.517 * Math.cos((centre[1] * Math.PI) / 180)) / 2 ** zoom;
+			const w = Math.max(1.1, metresPerPx * 0.8);
+			const len = Math.max(10, metresPerPx * 6);
+			const streaks = traffic.streaks();
+			const need = streaks.length * 6 * 5;
+			if (data.length < need) data = new Float32Array(need);
+			let o = 0;
+			const put = (x: number, y: number, u: number, v: number, head: number) => {
+				data[o++] = x;
+				data[o++] = y;
+				data[o++] = u;
+				data[o++] = v;
+				data[o++] = head;
+			};
+			for (const c of streaks) {
+				const h = c.head ? 1 : 0;
+				const nx = -c.dy * w;
+				const ny = c.dx * w;
+				const bx = c.x - c.dx * len;
+				const by = c.y - c.dy * len;
+				put(c.x + nx, c.y + ny, 0, -1, h);
+				put(c.x - nx, c.y - ny, 0, 1, h);
+				put(bx + nx, by + ny, 1, -1, h);
+				put(bx + nx, by + ny, 1, -1, h);
+				put(c.x - nx, c.y - ny, 0, 1, h);
+				put(bx - nx, by - ny, 1, 1, h);
+			}
+
+			// metres around the centre -> Web Mercator -> clip space
+			const M = args.modelViewProjectionMatrix;
+			const s = frame.perMetre;
+			for (let i = 0; i < 4; i++) {
+				matrix[i] = M[i] * s;
+				matrix[4 + i] = -M[4 + i] * s;
+				matrix[8 + i] = M[8 + i] * s;
+				matrix[12 + i] = M[i] * frame.x + M[4 + i] * frame.y + M[12 + i];
+			}
+
+			gl.useProgram(program);
+			gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+			gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, o), gl.DYNAMIC_DRAW);
+			const attr = (name: string, size: number, offset: number) => {
+				const loc = gl.getAttribLocation(program!, name);
+				gl.enableVertexAttribArray(loc);
+				gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 20, offset);
+			};
+			attr('a_pos', 2, 0);
+			attr('a_uv', 2, 8);
+			attr('a_head', 1, 16);
+			gl.uniformMatrix4fv(gl.getUniformLocation(program, 'u_matrix'), false, matrix);
+			// fade in between the zoom where they start and one level closer
+			gl.uniform1f(gl.getUniformLocation(program, 'u_alpha'), Math.min(1, zoom - opts.minZoom));
+			gl.enable(gl.BLEND);
+			gl.blendFunc(gl.ONE, gl.ONE);
+			gl.depthMask(false);
+			gl.drawArrays(gl.TRIANGLES, 0, o / 5);
+			gl.depthMask(true);
+			if (!opts.still()) map.triggerRepaint();
 		}
 	};
 }

@@ -20,7 +20,7 @@
 	import type { Footprint, JejakBuilding, JejakRoad } from '#lib/types.js';
 	import { JEJAK_BOUNDS } from '#lib/config/jejak.js';
 	import { pathAlongRoads, removeLoops, resample, metres } from './road-path.js';
-	import { createTraffic, type Traffic } from './traffic.js';
+	import { createTrafficLayer } from './traffic.js';
 	import {
 		LANDMARKS,
 		LANDMARK_ICONS,
@@ -33,7 +33,8 @@
 		Map as MlMap,
 		GeoJSONSource,
 		LngLatLike,
-		ExpressionSpecification
+		ExpressionSpecification,
+		CustomLayerInterface
 	} from 'maplibre-gl';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 
@@ -112,7 +113,6 @@
 	let travelled = 0;
 	let tourTime = 0;
 	let roadsLoading: Promise<JejakRoad[]> = Promise.resolve([]);
-	let traffic: Traffic | null = null;
 
 	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const css = (name: string, fallback: string) =>
@@ -506,8 +506,13 @@
 
 	/** Night city on top of the dark base style: extruded buildings, glowing roads, traffic light. */
 	function addCity(m: MlMap) {
-		const style = m.getStyle();
-		const firstSymbol = style.layers.find((l) => l.type === 'symbol')?.id;
+		// Base layers that only add clutter at night over one district
+		for (const l of m.getStyle().layers)
+			if (
+				/^(aeroway|boundary|road_oneway|place_(country|state)|landcover_(ice|glacier))/.test(l.id)
+			)
+				m.removeLayer(l.id);
+		const firstSymbol = labelsStart(m);
 		// The base style's flat building footprints give way to 3D blocks
 		if (m.getLayer('building')) m.removeLayer('building');
 		m.setPaintProperty('background', 'background-color', '#070b14');
@@ -577,23 +582,6 @@
 					'line-color': '#ffd29a',
 					'line-opacity': 0.85,
 					'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 12, 0.6, 18, 5]
-				}
-			},
-			'city-3d'
-		);
-		// Traffic: car light streaks on the main roads (see traffic.ts), flat on the street
-		m.addSource('traffic', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-		m.addLayer(
-			{
-				id: 'traffic',
-				type: 'line',
-				source: 'traffic',
-				minzoom: 14,
-				layout: { 'line-cap': 'round' },
-				paint: {
-					'line-color': ['case', ['get', 'head'], '#fff4d6', '#ff3b2f'],
-					'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 14, 1.2, 18, 4],
-					'line-blur': 0.6
 				}
 			},
 			'city-3d'
@@ -695,7 +683,34 @@
 				}
 			},
 			// with the other 3D blocks, under the labels
-			m.getStyle().layers.find((l) => l.type === 'symbol')?.id
+			labelsStart(m)
+		);
+	}
+
+	/**
+	 * The first label layer after the base style's road lines. The 3D blocks go
+	 * right under it: a flat layer drawn after them would paint over the
+	 * buildings (roads showing through towers).
+	 */
+	function labelsStart(m: MlMap): string | undefined {
+		const layers = m.getStyle().layers;
+		let lastLine = -1;
+		layers.forEach((l, i) => {
+			if (l.type === 'line' && !/^(road-|places-)/.test(l.id)) lastLine = i;
+		});
+		return layers.slice(lastLine + 1).find((l) => l.type === 'symbol' || l.type === 'circle')?.id;
+	}
+
+	/** Car lights on the main roads, drawn on the GPU (see traffic.ts). */
+	function addTraffic(m: MlMap, roads: JejakRoad[]) {
+		if (!roads.length || m.getLayer('traffic')) return;
+		const still = reducedMotion();
+		m.addLayer(
+			createTrafficLayer('traffic', roads, [JEJAK_CENTER.lon, JEJAK_CENTER.lat], {
+				still: () => still || document.hidden,
+				minZoom: 14
+			}) as unknown as CustomLayerInterface,
+			'city-3d'
 		);
 	}
 
@@ -708,7 +723,6 @@
 		routeReady = roadsLoading.then((roads) => {
 			if (destroyed) return;
 			buildRoute(roads);
-			if (roads.length) traffic = createTraffic(roads);
 		});
 		const buildingsLoading: Promise<JejakBuilding[]> = fetch('/api/jejak/buildings')
 			.then((r) => (r.ok ? r.json() : { buildings: [] }))
@@ -755,6 +769,9 @@
 			addCity(m);
 			void buildingsLoading.then((b) => {
 				if (!destroyed && map === m) addTowers(m, b);
+			});
+			void roadsLoading.then((r) => {
+				if (!destroyed && map === m) addTraffic(m, r);
 			});
 			ready = true;
 			syncNotes();
@@ -805,20 +822,11 @@
 			m.on('render', placeOverlays);
 
 			let last = performance.now();
-			let lastTraffic = 0;
 			const frame = (t: number) => {
 				raf = requestAnimationFrame(frame);
 				const dt = Math.min((t - last) / 1000, 0.25);
 				last = t;
 				if (document.hidden || destroyed) return;
-				if (traffic && !still) {
-					traffic.advance(dt);
-					// the cars are redrawn a few times a second, not every frame
-					if (t - lastTraffic > 90 && m.getZoom() >= 14) {
-						lastTraffic = t;
-						(m.getSource('traffic') as GeoJSONSource | undefined)?.setData(traffic.lines());
-					}
-				}
 				if (touring) {
 					glideStep(dt);
 					return;

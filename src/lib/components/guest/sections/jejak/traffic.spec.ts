@@ -22,6 +22,7 @@ const roads: JejakRoad[] = [
 		]
 	}
 ];
+const centre: [number, number] = [106.82, -6.205];
 
 describe('traffic', () => {
 	it('puts cars on main roads only, both ways on a two-way road', () => {
@@ -35,17 +36,19 @@ describe('traffic', () => {
 		expect(planTraffic(roads).map((c) => c.s)).toEqual(planTraffic(roads).map((c) => c.s));
 	});
 
-	it('moves the cars along the road and keeps them on it', () => {
-		const t = createTraffic(roads);
-		const before = JSON.stringify(t.lines());
+	it('moves the cars along the road and keeps them in its lanes', () => {
+		const t = createTraffic(roads, centre);
+		const before = JSON.stringify(t.streaks());
 		t.advance(1);
-		const after = t.lines();
+		const after = t.streaks();
 		expect(JSON.stringify(after)).not.toBe(before);
-		for (const f of after.features)
-			for (const [lon, lat] of f.geometry.coordinates) {
-				expect(Math.abs(lon - 106.82)).toBeLessThan(0.0001);
-				expect(lat).toBeLessThanOrEqual(-6.2 + 1e-6);
-				expect(lat).toBeGreaterThanOrEqual(-6.21 - 1e-6);
-			}
+		for (const c of after) {
+			// the road runs north-south through the centre: cars stay within ~8 m of it
+			expect(Math.abs(c.x)).toBeLessThan(8);
+			expect(Math.abs(c.y)).toBeLessThan(560);
+			expect(Math.abs(c.dx)).toBeLessThan(1e-6);
+			// Indonesia drives on the left: northbound cars on the west side, southbound on the east
+			expect(Math.sign(c.x)).toBe(c.dy > 0 ? -1 : 1);
+		}
 	});
 });
