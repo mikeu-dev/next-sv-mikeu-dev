@@ -718,20 +718,33 @@
 		);
 	}
 
+	/**
+	 * Roads or buildings: the copy baked into the build first (a static file,
+	 * quick), then the live endpoint if that copy is empty or missing.
+	 */
+	async function loadList<T>(name: 'roads' | 'buildings'): Promise<T[]> {
+		const get = async (url: string): Promise<T[]> => {
+			try {
+				const r = await fetch(url);
+				if (!r.ok) return [];
+				const d = (await r.json()) as Record<string, T[] | undefined>;
+				return d[name] ?? [];
+			} catch {
+				return [];
+			}
+		};
+		const baked = await get(`/api/jejak/${name}.json`);
+		return baked.length ? baked : get(`/api/jejak/${name}`);
+	}
+
 	onMount(() => {
 		let destroyed = false;
-		roadsLoading = fetch('/api/jejak/roads')
-			.then((r) => (r.ok ? r.json() : { roads: [] }))
-			.then((d: { roads?: JejakRoad[] }) => d.roads ?? [])
-			.catch(() => []);
+		roadsLoading = loadList<JejakRoad>('roads');
 		routeReady = roadsLoading.then((roads) => {
 			if (destroyed) return;
 			buildRoute(roads);
 		});
-		const buildingsLoading: Promise<JejakBuilding[]> = fetch('/api/jejak/buildings')
-			.then((r) => (r.ok ? r.json() : { buildings: [] }))
-			.then((d: { buildings?: JejakBuilding[] }) => d.buildings ?? [])
-			.catch(() => []);
+		const buildingsLoading = loadList<JejakBuilding>('buildings');
 
 		void (async () => {
 			try {
