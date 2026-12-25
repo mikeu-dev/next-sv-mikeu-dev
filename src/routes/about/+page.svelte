@@ -12,10 +12,13 @@
 	import JourneyRoute from '#lib/components/guest/sections/journey/journey-route.svelte';
 	import { PUBLIC_CONTACT_EMAIL } from '$app/env/public';
 	import PageHeader from '#lib/components/guest/map/page-header.svelte';
-	import routeScene from '#lib/assets/scenes/about-route.svg?raw';
+	import routeSvg from '#lib/assets/scenes/about-route.svg?raw';
 
 	let { data }: { data: PageData } = $props();
 	const locale = getLocale();
+	// The career stops on the map are drawn into the scene, so a new job has to be
+	// added there as well as in the journey data. Its last label is in Indonesian.
+	const routeScene = locale === 'en' ? routeSvg.replace('>SEKARANG<', '>PRESENT<') : routeSvg;
 	const email = PUBLIC_CONTACT_EMAIL || 'rikiruswandi28@gmail.com';
 
 	let resumeUrl = $derived(
