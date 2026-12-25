@@ -7,9 +7,9 @@
  * call Overpass.
  */
 import { JEJAK_BOUNDS } from '#lib/config/jejak.js';
+import { overpass } from './overpass.js';
 import type { JejakBuilding } from '#lib/types.js';
 
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
 const TTL_MS = 24 * 60 * 60 * 1000;
 /** metres per floor when only building:levels is mapped */
 const FLOOR = 3.4;
@@ -89,17 +89,7 @@ export function parseBuildings(json: unknown): JejakBuilding[] {
 
 export async function getJejakBuildings(fetchFn: typeof fetch = fetch): Promise<JejakBuilding[]> {
 	if (cache && Date.now() - cache.at < TTL_MS) return cache.buildings;
-	const res = await fetchFn(OVERPASS, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/x-www-form-urlencoded',
-			'user-agent': 'Jejak-map/1.0 (+https://www.mikeudev.my.id/world)'
-		},
-		body: new URLSearchParams({ data: buildingsQuery() }),
-		signal: AbortSignal.timeout(60000)
-	});
-	if (!res.ok) throw new Error(`Overpass responded ${res.status}`);
-	const buildings = parseBuildings(await res.json());
+	const buildings = parseBuildings(await overpass(buildingsQuery(), fetchFn, 60000));
 	if (buildings.length) cache = { at: Date.now(), buildings };
 	return buildings;
 }
