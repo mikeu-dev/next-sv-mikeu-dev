@@ -128,6 +128,13 @@ export interface Footprint {
 
 /** A main road of the Jejak area, from OpenStreetMap (see /api/jejak/roads). */
 export type JejakRoadKind = 'motorway' | 'trunk' | 'primary' | 'secondary' | 'tertiary';
+/** A building of the Jejak map: height and base height (m), and its footprint ring of [lon, lat]. */
+export interface JejakBuilding {
+	h: number;
+	m?: number;
+	g: [number, number][];
+}
+
 export interface JejakRoad {
 	k: JejakRoadKind;
 	/** a slip road or ramp (OSM *_link) */

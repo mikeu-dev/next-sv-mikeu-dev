@@ -17,7 +17,7 @@
 	 * streets. Nothing here reads the visitor's location.
 	 */
 	import { onMount } from 'svelte';
-	import type { Footprint, JejakRoad } from '#lib/types.js';
+	import type { Footprint, JejakBuilding, JejakRoad } from '#lib/types.js';
 	import { JEJAK_BOUNDS } from '#lib/config/jejak.js';
 	import { pathAlongRoads, removeLoops, resample, metres } from './road-path.js';
 	import {
@@ -516,7 +516,12 @@
 				source: 'openmaptiles',
 				'source-layer': 'building',
 				minzoom: 13,
-				filter: ['!=', ['get', 'hide_3d'], true],
+				// the towers come from our own OSM extract (the tiles drop most of them)
+				filter: [
+					'all',
+					['!', ['has', 'hide_3d']],
+					['<', ['coalesce', ['get', 'render_height'], 6], 10]
+				],
 				paint: {
 					'fill-extrusion-color': [
 						'interpolate',
@@ -550,9 +555,9 @@
 				filter: main,
 				layout: { 'line-cap': 'round', 'line-join': 'round' },
 				paint: {
-					'line-color': '#ff9d4d',
-					'line-opacity': 0.22,
-					'line-blur': 6,
+					'line-color': '#ff9a3c',
+					'line-opacity': 0.45,
+					'line-blur': 8,
 					'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 12, 3, 18, 34]
 				}
 			},
@@ -567,8 +572,8 @@
 				filter: main,
 				layout: { 'line-cap': 'round', 'line-join': 'round' },
 				paint: {
-					'line-color': '#ffc98a',
-					'line-opacity': 0.55,
+					'line-color': '#ffd29a',
+					'line-opacity': 0.85,
 					'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 12, 0.6, 18, 5]
 				}
 			},
@@ -593,7 +598,7 @@
 					paint: {
 						'line-color': color,
 						'line-opacity': 0.9,
-						'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 14, 0.8, 18, 3],
+						'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 14, 1.2, 18, 4],
 						'line-offset': lane(offset) as unknown as ExpressionSpecification,
 						'line-dasharray': [0, 4, 3]
 					}
@@ -658,6 +663,50 @@
 		});
 	}
 
+	/** Towers from our OSM extract, extruded to their mapped heights. */
+	function addTowers(m: MlMap, buildings: JejakBuilding[]) {
+		if (!buildings.length || m.getSource('towers')) return;
+		m.addSource('towers', {
+			type: 'geojson',
+			data: {
+				type: 'FeatureCollection',
+				features: buildings.map((b) => ({
+					type: 'Feature',
+					properties: { h: b.h, m: b.m ?? 0 },
+					geometry: { type: 'Polygon', coordinates: [b.g] }
+				}))
+			}
+		});
+		m.addLayer(
+			{
+				id: 'towers-3d',
+				type: 'fill-extrusion',
+				source: 'towers',
+				paint: {
+					'fill-extrusion-color': [
+						'interpolate',
+						['linear'],
+						['get', 'h'],
+						10,
+						'#2a3756',
+						60,
+						'#3d4f7a',
+						150,
+						'#5a72a6',
+						250,
+						'#7088bd'
+					],
+					'fill-extrusion-height': ['get', 'h'],
+					'fill-extrusion-base': ['get', 'm'],
+					'fill-extrusion-opacity': 0.95,
+					'fill-extrusion-vertical-gradient': true
+				}
+			},
+			// with the other 3D blocks, under the labels
+			m.getStyle().layers.find((l) => l.type === 'symbol')?.id
+		);
+	}
+
 	/** Steps of the moving traffic dash (MapLibre's "animate a line" example): a dash slides along its gap. */
 	const DASH_STEPS: number[][] = [
 		[0, 4, 3],
@@ -686,6 +735,10 @@
 		routeReady = roadsLoading.then((roads) => {
 			if (!destroyed) buildRoute(roads);
 		});
+		const buildingsLoading: Promise<JejakBuilding[]> = fetch('/api/jejak/buildings')
+			.then((r) => (r.ok ? r.json() : { buildings: [] }))
+			.then((d: { buildings?: JejakBuilding[] }) => d.buildings ?? [])
+			.catch(() => []);
 
 		void (async () => {
 			try {
@@ -725,6 +778,9 @@
 			await new Promise<void>((resolve) => m.once('load', () => resolve()));
 			if (destroyed) return;
 			addCity(m);
+			void buildingsLoading.then((b) => {
+				if (!destroyed && map === m) addTowers(m, b);
+			});
 			ready = true;
 			syncNotes();
 			syncDraft();
