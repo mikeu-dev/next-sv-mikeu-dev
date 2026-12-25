@@ -17,7 +17,7 @@
 	 * streets. Nothing here reads the visitor's location.
 	 */
 	import { onMount } from 'svelte';
-	import type { Footprint, JejakBuilding, JejakRoad } from '#lib/types.js';
+	import type { Footprint, JejakBuilding, JejakFeatures, JejakRoad } from '#lib/types.js';
 	import { JEJAK_BOUNDS } from '#lib/config/jejak.js';
 	import { pathAlongRoads, removeLoops, resample, metres } from './road-path.js';
 	import { createTraffic, createTrafficLayer, type Traffic } from './traffic.js';
@@ -864,6 +864,7 @@
 		m: MlMap,
 		roads: JejakRoad[],
 		buildings: JejakBuilding[],
+		features: JejakFeatures,
 		traffic: Traffic | null
 	) {
 		if (!roads.length || m.getLayer('city-3d-objects')) return;
@@ -873,13 +874,30 @@
 			import('./city3d-layer.js')
 		]);
 		if (map !== m || m.getLayer('city-3d-objects')) return;
-		const eco = planEcosystem(roads, buildings, centre);
+		const eco = planEcosystem(roads, buildings, centre, features);
 		m.addLayer(
 			createCity3dLayer('city-3d-objects', eco, traffic, centre, {
 				minZoom: 14
 			}) as unknown as CustomLayerInterface,
 			labelsStart(m)
 		);
+	}
+
+	/** Parks and railways: the copy baked into the build first, then the live endpoint. */
+	async function loadFeatures(): Promise<JejakFeatures> {
+		const empty: JejakFeatures = { parks: [], rails: [] };
+		const get = async (url: string): Promise<JejakFeatures> => {
+			try {
+				const r = await fetch(url);
+				if (!r.ok) return empty;
+				const d = (await r.json()) as Partial<JejakFeatures>;
+				return { parks: d.parks ?? [], rails: d.rails ?? [] };
+			} catch {
+				return empty;
+			}
+		};
+		const baked = await get('/api/jejak/features.json');
+		return baked.parks.length || baked.rails.length ? baked : get('/api/jejak/features');
 	}
 
 	/**
@@ -909,6 +927,7 @@
 			buildRoute(roads);
 		});
 		const buildingsLoading = loadList<JejakBuilding>('buildings');
+		const featuresLoading = loadFeatures();
 
 		void (async () => {
 			try {
@@ -947,11 +966,11 @@
 			void buildingsLoading.then((b) => {
 				if (!destroyed && map === m) addTowers(m, b);
 			});
-			void Promise.all([roadsLoading, buildingsLoading]).then(([r, b]) => {
+			void Promise.all([roadsLoading, buildingsLoading, featuresLoading]).then(([r, b, f]) => {
 				if (destroyed || map !== m || !r.length) return;
 				const traffic = createTraffic(r, [JEJAK_CENTER.lon, JEJAK_CENTER.lat]);
 				addTraffic(m, traffic);
-				void addCity3d(m, r, b, traffic).catch((e) => console.warn('Jejak 3D:', e));
+				void addCity3d(m, r, b, f, traffic).catch((e) => console.warn('Jejak 3D:', e));
 			});
 			ready = true;
 			syncNotes();

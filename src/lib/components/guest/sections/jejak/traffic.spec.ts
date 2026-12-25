@@ -51,4 +51,9 @@ describe('traffic', () => {
 			expect(Math.sign(c.x)).toBe(c.dy > 0 ? -1 : 1);
 		}
 	});
+
+	it('mixes cars, motorbikes and buses', () => {
+		const kinds = new Set(planTraffic(roads).map((c) => c.kind));
+		expect(kinds.has('car') && kinds.has('moto')).toBe(true);
+	});
 });

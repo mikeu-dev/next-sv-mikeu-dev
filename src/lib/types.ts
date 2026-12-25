@@ -135,6 +135,23 @@ export interface JejakBuilding {
 	g: [number, number][];
 }
 
+/** A railway line of the Jejak area (OpenStreetMap). */
+export interface JejakRail {
+	/** light_rail (LRT), rail (KRL commuter line) */
+	k: 'light_rail' | 'rail';
+	/** on a viaduct (bridge or raised layer) */
+	el: boolean;
+	/** [lon, lat] points */
+	g: [number, number][];
+}
+
+/** Green spaces and railways around Setiabudi, for the Jejak map's 3D street life. */
+export interface JejakFeatures {
+	/** outer rings of parks, gardens, grass and cemeteries */
+	parks: [number, number][][];
+	rails: JejakRail[];
+}
+
 export interface JejakRoad {
 	k: JejakRoadKind;
 	/** a slip road or ramp (OSM *_link) */
